@@ -47,6 +47,7 @@
   --animate-orbit: orbit 2.4s linear infinite;
   --animate-breathe: breathe 2.4s ease-in-out infinite;
   --animate-row-in: row-in 360ms var(--ease-arrive) both;
+  --animate-sheet-in: sheet-in 450ms var(--ease-arrive) both;
 
   @keyframes orbit {
     to { transform: rotate(360deg); }
@@ -57,6 +58,9 @@
   }
   @keyframes row-in {
     from { opacity: 0; transform: translateY(12px); }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
   }
 }
 
@@ -90,6 +94,8 @@ body {
   transition: transform 80ms linear, opacity 80ms linear;
 }
 @media (prefers-reduced-motion: reduce) {
+  /* The halo still answers her voice — only the movement goes. Freezing it
+     would delete the one signal that she is being heard. */
   .halo-ring {
     transform: none;
     opacity: calc(0.35 + var(--amp) * 0.65);

@@ -1,0 +1,9 @@
+services:
+  orma:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. Unset is the supported path: the app runs the scripted call.
+      # Set it to use the real microphone with Sarvam Saarika + Bulbul.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}

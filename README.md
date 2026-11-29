@@ -1,89 +1,122 @@
 # Orma
 
-An elderly patient in Kerala leaves the clinic and speaks aloud what her doctor told her. Orma turns that into a medicine record and reads each item back to confirm it by voice. Later it can call her at dose time, and again the day before her next visit.
+**A phone call that leaves a medicine record behind.**
 
-This repo is a **browser demo** that simulates the phone call. The real product runs over ordinary telephony on a keypad phone.
+An elderly patient in Kerala leaves an OPD consultation with instructions given
+out loud and a prescription handwritten in English she reads little of. By
+evening half of it is gone, and nothing carries to the next visit. Orma takes
+one free call on the way out of the clinic, listens to what she remembers in her
+own language, confirms it by asking rather than stating, and keeps the record.
 
-> **Status:** Stage 1 of 6 is built (the call shell). See [Build stages](#build-stages).
+Built for **India Runs on Voice** (Scaler × Wispr Flow), theme: Healthcare access.
+
+---
 
 ## Run it
 
-Requires Node 22+.
+```bash
+docker compose up
+```
+
+Then open <http://localhost:3000> and press **Call Orma**.
+
+**No API key is needed.** With no `.env` file the app runs the complete call as a
+scripted demo — the same state machine, the same screen, the same extraction,
+with the audio scripted instead of recorded. Everything you see is the product
+running, not a mock-up.
+
+To run it against a real microphone and real Malayalam speech, add a Sarvam key:
 
 ```bash
-npm install
-npm run dev
+cp .env.example .env     # then fill in SARVAM_API_KEY
+docker compose up --build
 ```
 
-Open http://localhost:3000, ideally on a phone or in your browser's mobile view. Tap **Call Orma**.
+Without Docker: `npm install && npm run dev`.
 
-State lives in memory only. Refreshing the page resets everything.
+---
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Development server |
-| `npm run build` | Production build |
-| `npm start` | Serve the production build |
-| `npm run typecheck` | TypeScript check, no output files |
+## What happens on a call
 
-No API keys are needed yet. Speech and extraction come in later stages, and each has a stub so the flow works without keys.
+1. **Ring.** `ഓർമ്മ വിളിക്കുന്നു…` — Orma calls back, so the first thing she hears is
+   a voice, not a menu.
+2. **She talks.** One turn, uninterrupted, in Malayalam carrying English clinical
+   nouns: *"ഡോക്ടർ പറഞ്ഞു ഷുഗർ കൂടുതലാണെന്ന്. വെള്ള ഗുളിക രണ്ട് കഴിക്കണം…"*
+   The turn ends on four seconds of silence, or on `അത്രേയുള്ളൂ` followed by silence
+   (she may use it mid-sentence, so silence has to follow it).
+3. **Extraction.** Medicines, dose changes, tests and the next visit date, each
+   marked new / continued / changed / stopped. The record builds on screen.
+4. **Confirmation.** Orma asks one discriminating question per row —
+   *"വെള്ള ഗുളിക ദിവസം എത്ര നേരം കഴിക്കണം?"* — never *"is that right?"*. An elderly
+   patient says yes to be polite, so a yes/no confirms nothing.
+5. **Summary.** Confirmed, unconfirmed and missed, in her language.
 
-## How it works
+The two buttons below the record replay the **dose call** and the **pre-visit
+call**: in the real product those arrive days later.
 
-A call goes through these states. A debug readout in the top-right corner shows the current one.
+**Presenter keys:** `G` toggles an English gloss under the Malayalam, for anyone
+who doesn't read it. `D` shows the state machine.
 
-```
-IDLE → RINGING → LISTENING → PROCESSING → CONFIRMING → SUMMARY → ENDED
-```
+---
 
-1. **Listening.** She describes the visit in her own words. Her turn ends after 4 seconds of silence, or when she says അത്രേയുള്ളൂ ("that's all").
-2. **Processing.** Her speech is transcribed, then turned into a structured record.
-3. **Confirming.** Orma reads the record back one medicine at a time. Each question needs a specific answer, never a yes or no, so a polite "yes" can't slip a wrong entry into the record.
-4. **Summary.** The record shows which items she confirmed, which are still unconfirmed, and any missed doses.
+## The two rules the code is built around
 
-Two presenter buttons replay a **dose call** (she answers "taken" or "later") and a **pre-visit call** (Orma reads only what changed since last time).
+**Her words are never resolved.** `spokenName` is stored exactly as she said it.
+"വെള്ള ഗുളിക" stays "വെള്ള ഗുളിക" — never expanded to a drug name, never matched to a
+generic, never autocompleted. Guessing a drug name means inventing a
+prescription, which is the one failure that actually hurts someone. This is also
+why extraction is rule-based rather than model-based: rules cannot invent a name
+that was never said.
 
-## Rules the code must keep
+**A number that could mean two things gets asked about.** `രണ്ട്` can mean two
+tablets or twice a day, and Malayalam marks the difference with a suffix she may
+not use. `രണ്ടുനേരം` is unambiguously twice a day; `രണ്ടെണ്ണം` is unambiguously two
+tablets; a bare `രണ്ട്` is neither. Orma flags it and asks
+*"രണ്ട് ഗുളികയാണോ, അതോ രണ്ടുനേരമാണോ?"* — an ambiguity that exists in Malayalam and
+has no English equivalent.
 
-- **Medicine names are stored exactly as she said them.** "White tablet" stays "white tablet". The app never turns what she said into a drug name, generic or translation. If the record shows a drug name she didn't say, that's a bug.
-- **All Malayalam comes from [`src/strings.ts`](src/strings.ts).** Nothing generates or translates Malayalam, whether at build time or at runtime. If a string is missing, ask for it rather than writing one.
-- **Orma never states facts or gives advice.** Everything she says is framed as "you told me the doctor said…". She never suggests a dose.
+After two failed re-asks a row is left **visibly unconfirmed** rather than
+guessed at. Unconfirmed is a valid outcome.
 
-## Stack
+---
 
-- Next.js (App Router), TypeScript, Tailwind CSS v4. No component library.
-- Fonts: Atkinson Hyperlegible (Latin), Noto Sans Malayalam.
-- Planned: Sarvam (Saarika for speech-to-text, Bulbul for text-to-speech) behind one interface, with Google Cloud as the fallback. Claude handles extraction and checks her answers against the record.
-
-## Project layout
+## Layout
 
 ```
 src/
-  app/            Next.js routes, global styles and design tokens
-  components/     Call surface: Orma, Halo, CallTimer, DebugReadout
-  lib/machine.ts  Call state machine
-  strings.ts      All UI and spoken copy (English + Malayalam)
-docs/
-  design-spec.md  Visual direction: type, palette, row states, motion
-  build-notes.md  Decisions and stage tracker
+  strings.ts              every Malayalam string, in one place, never generated
+  lib/
+    malayalam.ts          surface patterns: stems, number words, status markers
+    extract.ts            utterance → draft record (deterministic, offline)
+    conversation.ts       which question to ask, and what an answer does
+    useCall.ts            the call, phase by phase
+    io.ts                 demo vs live speech, behind one interface
+    types.ts  machine.ts  demoScript.ts
+  components/             call surface, record sheet, medicine row
+  app/api/
+    transcribe/           Sarvam Saarika v2.5  (falls back to the seed transcript)
+    speak/                Sarvam Bulbul v3     (falls back to silence)
 ```
 
-## Build stages
+## Dependencies
 
-| Stage | What it adds | Status |
+| | | |
 |---|---|---|
-| 1 | Call shell: dark call surface, ringing, timer, state readout | Done |
-| 2 | Mic capture, silence detection, end phrase, transcription stub | Next |
-| 3 | Extraction into a structured record | — |
-| 4 | Voice confirmation loop, record sheet | — |
-| 5 | Summary, simulated dose and pre-visit calls | — |
-| 6 | Presenter gloss: press **G** for English under the Malayalam | — |
+| Speech-to-text | Sarvam **Saarika v2.5**, `language_code: ml-IN` | Saarika, not Saaras — Saaras translates to English and would destroy the verbatim record. Language is pinned rather than auto-detected, because detection drifts to English on clinical-noun-heavy speech. |
+| Text-to-speech | Sarvam **Bulbul v3**, `pace 0.85` | Not v4-flash. v4-flash is the newer recommended model and has **no Malayalam** — it fails quietly. |
+| Extraction | None | Deterministic. Runs offline, costs nothing, cannot hallucinate a drug name. |
 
-## Design
+Both speech models sit behind one `SpeechProvider` interface, so moving to
+Google Cloud `ml-IN` is a config change.
 
-See [`docs/design-spec.md`](docs/design-spec.md). In short, there are two surfaces that should never feel like the same screen:
+## Limits, stated plainly
 
-- **The call:** dark, nearly empty, with nothing to read.
-- **The record:** light paper that rises out of the call.
-
-Every status is shown with a word and a glyph, never by colour alone. An unconfirmed row looks deliberately unfinished: dashed edge, hatching, an empty circle.
+- Orma records what she **remembers**, not what the doctor said. A confidently
+  wrong memory becomes a confidently wrong record. Asking discriminating
+  questions narrows that gap; it does not close it.
+- Orma gives no medical advice, interpretation or dosage suggestion. Every
+  output is phrased as "you told me the doctor said".
+- The browser prototype simulates a phone call. The real product is a toll-free
+  call on a keypad phone, which needs telephony this prototype does not include.
+- Only Malayalam is wired up. Another language shows the record and says so
+  aloud rather than going silent.

@@ -1,0 +1,212 @@
+/**
+ * Turns one spoken utterance into a draft VisitRecord.
+ *
+ * Deterministic and offline on purpose. Two reasons:
+ *  1. The prototype must run and demonstrate the whole flow with no API key.
+ *  2. A model asked to "extract medicines" will helpfully resolve "the white
+ *     tablet" into a drug name. That is inventing a prescription — the one
+ *     failure that matters here. Rules cannot do it, so they cannot do it wrong.
+ *
+ * Every field it writes is copied from her words. Nothing is normalised,
+ * translated, expanded or looked up.
+ */
+
+import {
+  COUNT_MARKER,
+  FOOD_PHRASES,
+  HALF,
+  MEDICINE_HEADS,
+  NEXT_MARKER,
+  NEXT_UNITS,
+  NUMBER_WORDS,
+  STATUS_STEMS,
+  TEST_MARKERS,
+  TIMES_MARKER,
+  TIME_OF_DAY,
+  dominantLanguage,
+  tokenize,
+} from "./malayalam";
+import { emptyRecord, type Medicine, type VisitRecord } from "./types";
+
+/** Split on sentence enders, keeping Malayalam danda and the ASCII full stop. */
+function sentences(text: string): string[] {
+  return text
+    .split(/[.।?!\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function findStatus(sentence: string): Medicine["status"] {
+  for (const { stem, status } of STATUS_STEMS) {
+    if (sentence.includes(stem)) return status;
+  }
+  return "new";
+}
+
+/**
+ * Finds the medicine name in a sentence: a head noun plus the word in front of
+ * it. "വെള്ള ഗുളിക", "പ്രഷറിന്റെ ഗുളിക", "രാത്രിയിലെ ഗുളിക".
+ *
+ * Returns her exact substring, not a normalised form.
+ */
+function findName(tokens: string[]): string | null {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const head = MEDICINE_HEADS.find((h) => tokens[i].startsWith(h));
+    if (!head) continue;
+    const modifier = i > 0 ? tokens[i - 1] : null;
+    // A number in front of the head is a dose, not part of the name.
+    const modifierIsNumber =
+      modifier !== null && (modifier in NUMBER_WORDS || modifier.startsWith(HALF));
+    return modifierIsNumber || modifier === null ? tokens[i] : `${modifier} ${tokens[i]}`;
+  }
+  return null;
+}
+
+type DoseReading = {
+  dose: string | null;
+  frequency: string | null;
+  ambiguous: boolean;
+};
+
+/**
+ * Reads dose and frequency out of a sentence.
+ *
+ * The case that matters: a bare number. "വെള്ള ഗുളിക രണ്ട്" can mean two tablets
+ * or twice a day, and Malayalam marks the difference with a suffix she may not
+ * use. "രണ്ടുനേരം" is unambiguously twice a day; "രണ്ടെണ്ണം" is unambiguously two
+ * tablets; a bare "രണ്ട്" is neither, and guessing it is how a patient ends up
+ * taking the wrong amount. So it is flagged, not resolved.
+ */
+function readDose(tokens: string[], name: string | null): DoseReading {
+  const nameTokens = new Set((name ?? "").split(" "));
+  let dose: string | null = null;
+  let frequency: string | null = null;
+  let ambiguous = false;
+
+  for (const token of tokens) {
+    if (nameTokens.has(token)) continue;
+
+    // Half is always a dose.
+    if (token.startsWith(HALF)) {
+      dose = HALF;
+      continue;
+    }
+
+    // Compound forms resolve themselves: "രണ്ടുനേരം", "രണ്ടെണ്ണം".
+    const numberEntry = Object.keys(NUMBER_WORDS).find((n) => token.startsWith(n));
+    if (!numberEntry) continue;
+
+    const remainder = token.slice(numberEntry.length);
+    if (remainder.startsWith(TIMES_MARKER)) {
+      frequency = token;
+    } else if (remainder.startsWith(COUNT_MARKER)) {
+      dose = token;
+    } else if (remainder === "" || remainder === "്") {
+      // Bare number. Could be either. Flag it.
+      dose = token;
+      ambiguous = true;
+    }
+  }
+
+  // Separated form: "രണ്ട് നേരം" across two tokens.
+  const timesIndex = tokens.findIndex((t) => t.startsWith(TIMES_MARKER));
+  if (timesIndex > 0) {
+    const before = tokens[timesIndex - 1];
+    if (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n))) {
+      frequency = `${before} ${tokens[timesIndex]}`;
+      if (dose === before) {
+        dose = null;
+        ambiguous = false;
+      }
+    }
+  }
+
+  return { dose, frequency, ambiguous };
+}
+
+function findTiming(sentence: string): string | null {
+  const food = FOOD_PHRASES.find((p) => sentence.includes(p));
+  const time = TIME_OF_DAY.find((t) => sentence.includes(t));
+  return [time, food].filter(Boolean).join(" · ") || null;
+}
+
+function findTest(tokens: string[]): string | null {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const marker = TEST_MARKERS.find((m) => tokens[i].startsWith(m));
+    if (!marker) continue;
+    const modifier = i > 0 ? tokens[i - 1] : null;
+    return modifier && modifier !== "ഒരു" ? `${modifier} ${tokens[i]}` : tokens[i];
+  }
+  return null;
+}
+
+function findNextVisit(tokens: string[]): string | null {
+  const i = tokens.findIndex((t) => t.startsWith(NEXT_MARKER));
+  if (i === -1) return null;
+  const unit = tokens[i + 1];
+  if (unit && NEXT_UNITS.some((u) => unit.startsWith(u))) return `${tokens[i]} ${unit}`;
+  return null;
+}
+
+/** Flags rows whose names contain one another, e.g. "വെള്ള ഗുളിക" inside "വലിയ വെള്ള ഗുളിക". */
+function markCollisions(medicines: Medicine[]): void {
+  for (const a of medicines) {
+    for (const b of medicines) {
+      if (a.id === b.id) continue;
+      if (b.spokenName.includes(a.spokenName) || a.spokenName.includes(b.spokenName)) {
+        // Don't overwrite a count/frequency flag; that one is more urgent.
+        if (!a.ambiguity) {
+          a.ambiguity = "name_collision";
+          a.collidesWith = b.spokenName;
+        }
+      }
+    }
+  }
+}
+
+export function extract(transcript: string): VisitRecord {
+  const record: VisitRecord = {
+    ...emptyRecord,
+    medicines: [],
+    tests: [],
+    dominantLanguage: dominantLanguage(transcript),
+  };
+
+  let index = 0;
+  for (const sentence of sentences(transcript)) {
+    const tokens = tokenize(sentence);
+
+    const test = findTest(tokens);
+    if (test && !record.tests.includes(test)) record.tests.push(test);
+
+    const next = findNextVisit(tokens);
+    if (next) record.nextVisitRaw = next;
+
+    const name = findName(tokens);
+    if (!name) continue;
+
+    const status = findStatus(sentence);
+    const { dose, frequency, ambiguous } = readDose(tokens, name);
+    const timing = findTiming(sentence);
+
+    index += 1;
+    const medicine: Medicine = {
+      id: `m${index}`,
+      spokenName: name,
+      dose: status === "stopped" ? null : dose,
+      frequency: frequency ?? timing,
+      status,
+      confirmation: "unconfirmed",
+      reasks: 0,
+    };
+
+    // "പകുതിയാക്കി" (halved) implies a previous dose we were never told.
+    if (status === "changed") medicine.previousDose = null;
+    if (ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
+
+    record.medicines.push(medicine);
+  }
+
+  markCollisions(record.medicines);
+  return record;
+}

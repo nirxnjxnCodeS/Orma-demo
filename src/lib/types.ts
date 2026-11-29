@@ -1,0 +1,49 @@
+/** Shapes shared by extraction, the confirmation loop and the record sheet. */
+
+export type MedicineStatus = "new" | "continued" | "changed" | "stopped";
+export type Confirmation = "unconfirmed" | "asking" | "confirmed";
+export type Ambiguity = "count_or_frequency" | "name_collision";
+
+export type Medicine = {
+  id: string;
+  /** Verbatim, in the language she used. NEVER resolved to a drug name. */
+  spokenName: string;
+  /** Verbatim dose as said, e.g. "രണ്ട്". null when she didn't say one. */
+  dose: string | null;
+  frequency: string | null;
+  status: MedicineStatus;
+  /** Only when status is "changed": what it was before. */
+  previousDose?: string | null;
+  confirmation: Confirmation;
+  ambiguity?: Ambiguity;
+  /** Set when a name_collision needs resolving against another row. */
+  collidesWith?: string;
+  /** How many times we've re-asked this row. Two is the cap. */
+  reasks: number;
+  /** Dose-call outcome, used by the summary. */
+  doseOutcome?: "taken" | "missed";
+};
+
+export type VisitRecord = {
+  medicines: Medicine[];
+  tests: string[];
+  /** Resolved date, or null when she never gave one / it stayed vague. */
+  nextVisit: string | null;
+  /** Her words for it, e.g. "അടുത്ത മാസം". */
+  nextVisitRaw: string | null;
+  nextVisitConfirmation: Confirmation;
+  /** Re-asks spent on the next-visit question. Two is the cap, as for a row. */
+  nextVisitReasks: number;
+  /** Dominant language of the utterance, excluding English clinical words. */
+  dominantLanguage: "ml" | "en" | "other";
+};
+
+export const emptyRecord: VisitRecord = {
+  medicines: [],
+  tests: [],
+  nextVisit: null,
+  nextVisitRaw: null,
+  nextVisitConfirmation: "unconfirmed",
+  nextVisitReasks: 0,
+  dominantLanguage: "ml",
+};

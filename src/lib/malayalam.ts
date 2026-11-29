@@ -1,0 +1,107 @@
+/**
+ * Malayalam surface patterns used by the extractor and answer interpreter.
+ *
+ * These are recognition patterns for what a patient SAYS — not UI copy, and not
+ * translations. UI copy lives in src/strings.ts and is never generated here.
+ *
+ * Matching is prefix/substring based on purpose: Malayalam is agglutinative, so
+ * "നിർത്താൻ" (to stop), "നിർത്തി" (stopped) and "നിർത്തണം" (must stop) all share
+ * the stem "നിർത്ത". Matching the stem is correct; matching whole words is not.
+ */
+
+/** Head nouns that mark a token group as a medicine. */
+/** Stems, not whole words: Malayalam suffixes attach directly ("ഗുളികയും"). */
+export const MEDICINE_HEADS = ["ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule"];
+
+/** Number words → numeric value. "പകുതി" (half) is a dose, not a count. */
+export const NUMBER_WORDS: Record<string, number> = {
+  "ഒന്ന്": 1,
+  "ഒരു": 1,
+  "രണ്ട്": 2,
+  "രണ്ടു": 2,
+  "മൂന്ന്": 3,
+  "മൂന്നു": 3,
+  "നാല്": 4,
+  "നാലു": 4,
+};
+
+export const HALF = "പകുതി";
+
+/** "…നേരം" marks a frequency: how many times a day. */
+export const TIMES_MARKER = "നേരം";
+
+/** "…എണ്ണം" marks a count: how many tablets. */
+export const COUNT_MARKER = "എണ്ണം";
+
+/** Stems that set a medicine's status. Order matters: first match wins. */
+export const STATUS_STEMS: ReadonlyArray<{
+  stem: string;
+  status: "stopped" | "continued" | "changed";
+}> = [
+  { stem: "നിർത്ത", status: "stopped" },       // nirth- : stop
+  { stem: "പഴയതുപോലെ", status: "continued" },  // pazhayathupole : same as before
+  { stem: "പകുതിയാക്ക", status: "changed" },   // pakuthiyaakk- : halved
+  { stem: "മാറ്റ", status: "changed" },         // maatt- : changed
+  { stem: "കൂട്ട", status: "changed" },         // koott- : increased
+  { stem: "കുറ", status: "changed" },           // kur- : reduced
+];
+
+/** Time-of-day words, kept verbatim in the record when present. */
+export const TIME_OF_DAY = ["രാവിലെ", "ഉച്ചയ്ക്ക്", "രാത്രി", "വൈകിട്ട്"];
+
+/** Food-relation phrases. */
+export const FOOD_PHRASES = ["ഭക്ഷണം കഴിഞ്ഞ്", "ഭക്ഷണത്തിനു മുൻപ്"];
+
+/** Tests the doctor ordered. */
+export const TEST_MARKERS = ["ടെസ്റ്റ", "പരിശോധന", "സ്കാൻ", "test", "scan"];
+
+/** "അടുത്ത <unit>" — next month / week / time. Vague by design: needs confirming. */
+export const NEXT_MARKER = "അടുത്ത";
+export const NEXT_UNITS = ["മാസം", "ആഴ്ച", "തവണ", "ദിവസം"];
+
+/** She may use this mid-sentence as a filler, so silence must follow it. */
+export const END_TURN = "അത്രേയുള്ളൂ";
+
+export const YES_WORDS = ["അതെ", "ഉവ്വ്"];
+
+const MALAYALAM_RANGE = /[ഀ-ൿ]/;
+
+/** True when the token contains any Malayalam codepoint. */
+export function isMalayalam(token: string): boolean {
+  return MALAYALAM_RANGE.test(token);
+}
+
+/**
+ * Dominant language of an utterance, ignoring clinical nouns.
+ *
+ * Counting raw words gets this wrong: "doctor paranju sugar kooduthal aanu" is a
+ * Malayalam sentence carrying English medical nouns, and a plain word count can
+ * tip it to English. So English tokens are only counted when they are NOT
+ * clinical vocabulary.
+ */
+const CLINICAL_EN = [
+  "sugar", "bp", "pressure", "tablet", "capsule", "doctor", "test", "scan",
+  "blood", "diabetes", "mg", "ml", "x-ray", "ecg", "pink", "white",
+];
+
+export function dominantLanguage(text: string): "ml" | "en" | "other" {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  let ml = 0;
+  let en = 0;
+  for (const raw of tokens) {
+    const token = raw.replace(/[.,!?]/g, "").toLowerCase();
+    if (!token) continue;
+    if (isMalayalam(token)) ml += 1;
+    else if (/^[a-z]+$/.test(token) && !CLINICAL_EN.includes(token)) en += 1;
+  }
+  if (ml === 0 && en === 0) return "other";
+  return ml >= en ? "ml" : "en";
+}
+
+/** Strips sentence punctuation but keeps Malayalam combining marks intact. */
+export function tokenize(sentence: string): string[] {
+  return sentence
+    .replace(/[.,!?]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
