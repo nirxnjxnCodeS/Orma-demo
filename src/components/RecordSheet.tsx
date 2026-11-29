@@ -38,6 +38,11 @@ export function RecordSheet({
           {STRINGS.record.header.ml}
           {gloss && <span className="ml-2 font-normal">({STRINGS.record.header.en})</span>}
         </h2>
+        {gloss && (
+          <p className="text-rec-label mt-1 text-ink-2 italic">
+            Names are kept exactly as she said them — never resolved to a drug name.
+          </p>
+        )}
       </header>
 
       <ul className="divide-y divide-rule">

@@ -86,7 +86,7 @@ export function MedicineRow({
         </p>
 
         {body.length > 0 && (
-          <p lang="ml" className={`text-rec-body mt-0.5 ${stopped ? "text-ink-2" : "text-ink-2"}`}>
+          <p lang="ml" className="text-rec-body mt-0.5 text-ink-2">
             {medicine.status === "changed" && medicine.previousDose && (
               <span className="line-through decoration-2">{medicine.previousDose} </span>
             )}
@@ -98,12 +98,6 @@ export function MedicineRow({
           <p className="text-rec-body mt-3 border-l-2 border-ink/20 pl-3 text-ink">
             <span lang="ml">{question.ml}</span>
             {gloss && <span className="mt-1 block text-rec-label text-ink-2">{question.en}</span>}
-          </p>
-        )}
-
-        {gloss && (
-          <p className="text-rec-label mt-1 text-ink-2 italic">
-            &ldquo;{medicine.spokenName}&rdquo; — kept as spoken, never resolved to a drug name
           </p>
         )}
       </div>
