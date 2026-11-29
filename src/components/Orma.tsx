@@ -39,7 +39,7 @@ export function Orma() {
         {/* The call shrinks to a strip but keeps running: the timer is the
             signal every phone already uses for "still connected". */}
         <div
-          className="flex shrink-0 items-center gap-4 px-5"
+          className="mx-auto flex w-full max-w-xl shrink-0 items-center gap-4 px-5"
           style={{
             height: "var(--spacing-callbar)",
             paddingTop: "env(safe-area-inset-top)",
@@ -69,7 +69,7 @@ export function Orma() {
         </div>
 
         {/* What Orma is saying right now, over the strip. */}
-        <div className="flex min-h-[3.5rem] shrink-0 items-center px-5 pb-2">
+        <div className="mx-auto flex min-h-[3.5rem] w-full max-w-xl shrink-0 items-center px-5 pb-2">
           {subtitle && (
             <p lang={subtitle.ml ? "ml" : "en"} className="text-[1.125rem] text-call-dim" role="status">
               {subtitle.ml ?? subtitle.en}
@@ -167,11 +167,13 @@ function ModeBadge() {
 function PresenterBar({ onDose, onPreVisit }: { onDose: () => void; onPreVisit: () => void }) {
   return (
     <div
-      className="fixed inset-x-0 bottom-0 flex gap-3 border-t border-rule bg-paper px-5 py-3"
+      className="fixed inset-x-0 bottom-0 border-t border-rule bg-paper px-5 py-3"
       style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
     >
-      <PresenterButton onClick={onDose}>Simulate dose call</PresenterButton>
-      <PresenterButton onClick={onPreVisit}>Simulate pre-visit call</PresenterButton>
+      <div className="mx-auto flex w-full max-w-xl gap-3">
+        <PresenterButton onClick={onDose}>Simulate dose call</PresenterButton>
+        <PresenterButton onClick={onPreVisit}>Simulate pre-visit call</PresenterButton>
+      </div>
     </div>
   );
 }

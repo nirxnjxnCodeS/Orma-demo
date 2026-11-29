@@ -30,9 +30,10 @@ export function RecordSheet({
 
   return (
     <section
-      className="animate-sheet-in flex-1 overflow-y-auto rounded-t-2xl bg-paper px-5 pb-28 pt-5 text-ink shadow-[0_-12px_32px_rgba(0,0,0,0.35)]"
+      className="animate-sheet-in flex-1 overflow-y-auto rounded-t-2xl bg-paper pb-28 text-ink shadow-[0_-12px_32px_rgba(0,0,0,0.35)]"
       aria-label="Visit record"
     >
+      <div className="mx-auto w-full max-w-xl px-5 pt-5">
       <header className="mb-4">
         <h2 lang="ml" className="text-rec-label font-bold tracking-wide text-ink-2">
           {STRINGS.record.header.ml}
@@ -110,6 +111,7 @@ export function RecordSheet({
           </p>
         </div>
       )}
+      </div>
     </section>
   );
 }
