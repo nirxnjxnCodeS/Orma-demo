@@ -98,7 +98,7 @@ export function Orma() {
 
   return (
     <main
-      className="flex min-h-dvh flex-col items-center bg-call-bg px-4 text-call-fg"
+      className="relative flex min-h-dvh flex-col items-center bg-call-bg px-4 text-call-fg"
       style={{
         paddingTop: "max(12vh, env(safe-area-inset-top))",
         paddingBottom: "max(3rem, calc(env(safe-area-inset-bottom) + 3rem))",
