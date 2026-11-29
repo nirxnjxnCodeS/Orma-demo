@@ -40,9 +40,18 @@ export function RecordSheet({
           {gloss && <span className="ml-2 font-normal">({STRINGS.record.header.en})</span>}
         </h2>
         {gloss && (
-          <p className="text-rec-label mt-1 text-ink-2 italic">
-            Names are kept exactly as she said them — never resolved to a drug name.
-          </p>
+          <>
+            <p className="text-rec-label mt-1 text-ink-2 italic">
+              Names are kept exactly as she said them — never resolved to a drug name.
+            </p>
+            {/* Presenter aid only. The frames are meant to read without it. */}
+            <p className="text-rec-label mt-2 flex flex-wrap gap-x-4 gap-y-1 text-ink-2">
+              <span><span className="mr-1 inline-block h-3 w-[3px] translate-y-px bg-rule" /> waiting</span>
+              <span><span className="mr-1 inline-block h-3 w-[5px] translate-y-px bg-open-edge" /> being asked</span>
+              <span><span className="mr-1 inline-block h-3 w-[5px] translate-y-px bg-ok" /> confirmed</span>
+              <span><span className="hatch mr-1 inline-block h-3 w-[5px] translate-y-px" /> still unclear</span>
+            </p>
+          </>
         )}
       </header>
 
@@ -72,7 +81,7 @@ export function RecordSheet({
           {gloss && <span className="font-normal"> ({STRINGS.record.nextVisit.en})</span>} ·{" "}
         </span>
         {record.nextVisit ?? record.nextVisitRaw ?? "—"}
-        {record.nextVisitConfirmation !== "confirmed" && (
+        {summary && record.nextVisitConfirmation !== "confirmed" && (
           <span className="ml-2 text-rec-label text-open-fg">
             <span aria-hidden="true">◌</span> {STRINGS.confirmation.unconfirmed.ml}
           </span>

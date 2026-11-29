@@ -1,13 +1,22 @@
 import { STRINGS } from "@/strings";
+import { MAX_REASKS } from "@/lib/conversation";
 import type { Medicine } from "@/lib/types";
 
 /**
  * One row, carrying two independent dimensions without turning into badges.
  *
  * Status is a typographic label with a glyph, always in the same place.
- * Confirmation is the row's frame, not another label: hatched and dashed while
- * open, solid once closed. Colour never carries meaning on its own — in
- * greyscale the glyph, the strikethrough and the border style still read.
+ * Confirmation is the row's frame, not another label.
+ *
+ * Four frames, not three. "Not asked yet" and "asked twice and still unclear"
+ * are different facts and used to share one loud treatment, which meant most of
+ * the list wore warning tape for most of the call and the alarming style stopped
+ * meaning anything. Now the queue is quiet, the row being asked about is the
+ * only loud thing on screen, and the hatching is kept for a row that genuinely
+ * failed — where it appears once, if at all.
+ *
+ * Colour never carries meaning alone: in greyscale the glyph, the strikethrough
+ * and the border style still read.
  */
 
 const GLYPH = { new: "＋", continued: "＝", changed: "→", stopped: "✕" } as const;
@@ -17,6 +26,29 @@ const TONE = {
   changed: "text-st-changed",
   stopped: "text-st-stopped",
 } as const;
+
+type RowState = "pending" | "asking" | "unresolved" | "confirmed";
+
+function rowState(medicine: Medicine): RowState {
+  if (medicine.confirmation === "confirmed") return "confirmed";
+  if (medicine.confirmation === "asking") return "asking";
+  // Out of re-asks: genuinely unresolved, and worth looking alarming.
+  return medicine.reasks >= MAX_REASKS ? "unresolved" : "pending";
+}
+
+const FRAME: Record<RowState, string> = {
+  pending: "bg-paper",
+  asking: "bg-open-bg outline-3 outline-ink",
+  unresolved: "bg-open-bg outline-2 outline-dashed outline-open-edge",
+  confirmed: "bg-paper",
+};
+
+const RULE: Record<RowState, string> = {
+  pending: "w-[3px] bg-rule",
+  asking: "w-[6px] bg-open-edge",
+  unresolved: "w-[6px] hatch",
+  confirmed: "w-[6px] bg-ok",
+};
 
 export function MedicineRow({
   medicine,
@@ -29,31 +61,19 @@ export function MedicineRow({
   /** The question being asked right now, shown inside the row. */
   question?: { ml: string; en: string } | null;
 }) {
+  const state = rowState(medicine);
   const statusKey = medicine.status === "continued" ? "same" : medicine.status;
   const label = STRINGS.status[statusKey];
   const stopped = medicine.status === "stopped";
-  const asking = medicine.confirmation === "asking";
-  const open = medicine.confirmation === "unconfirmed";
 
-  const body = [
-    medicine.dose,
-    medicine.frequency,
-  ].filter(Boolean) as string[];
+  const body = [medicine.dose, medicine.frequency].filter(Boolean) as string[];
 
   return (
     <li
-      className={`animate-row-in relative flex gap-3 py-4 pr-3 pl-0 ${
-        open ? "bg-open-bg" : "bg-paper"
-      } ${asking ? "outline-3 outline-ink" : open ? "outline-2 outline-dashed outline-open-edge" : ""}`}
-      aria-current={asking ? "step" : undefined}
+      className={`animate-row-in relative flex gap-3 py-4 pr-3 pl-0 ${FRAME[state]}`}
+      aria-current={state === "asking" ? "step" : undefined}
     >
-      {/* Left rule carries confirmation state: hatched → solid orange → solid green. */}
-      <span
-        aria-hidden="true"
-        className={`w-[6px] shrink-0 self-stretch ${
-          open ? "hatch" : asking ? "bg-open-edge" : "bg-ok"
-        }`}
-      />
+      <span aria-hidden="true" className={`shrink-0 self-stretch ${RULE[state]}`} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -62,19 +82,28 @@ export function MedicineRow({
             {gloss && <span className="ml-2 font-normal text-ink-2">({label.en})</span>}
           </span>
 
-          <span
-            lang="ml"
-            className={`text-rec-label font-bold ${
-              open ? "text-open-fg" : asking ? "text-open-edge" : "text-ok"
-            }`}
-          >
-            <span aria-hidden="true">{open ? "◌" : asking ? "◐" : "✓"}</span>{" "}
-            {open
-              ? STRINGS.confirmation.unconfirmed.ml
-              : asking
-                ? STRINGS.confirmation.unconfirmed.ml
-                : STRINGS.confirmation.confirmed.ml}
-          </span>
+          {/* Nothing on the right while a row waits its turn: a row that hasn't
+              been asked about yet has nothing to report. */}
+          {state === "confirmed" && (
+            <span lang="ml" className="text-rec-label font-bold text-ok">
+              <span aria-hidden="true">✓</span> {STRINGS.confirmation.confirmed.ml}
+              {gloss && (
+                <span className="ml-2 font-normal text-ink-2">
+                  ({STRINGS.confirmation.confirmed.en})
+                </span>
+              )}
+            </span>
+          )}
+          {state === "unresolved" && (
+            <span lang="ml" className="text-rec-label font-bold text-open-fg">
+              <span aria-hidden="true">◌</span> {STRINGS.confirmation.unconfirmed.ml}
+              {gloss && (
+                <span className="ml-2 font-normal text-open-fg/80">
+                  ({STRINGS.confirmation.unconfirmed.en})
+                </span>
+              )}
+            </span>
+          )}
         </div>
 
         {/* Her words, exactly as she said them. Never a drug name. */}
@@ -94,8 +123,8 @@ export function MedicineRow({
           </p>
         )}
 
-        {asking && question && (
-          <p className="text-rec-body mt-3 border-l-2 border-ink/20 pl-3 text-ink">
+        {state === "asking" && question && (
+          <p className="text-rec-body mt-3 border-l-2 border-ink/25 pl-3 text-ink">
             <span lang="ml">{question.ml}</span>
             {gloss && <span className="mt-1 block text-rec-label text-ink-2">{question.en}</span>}
           </p>
