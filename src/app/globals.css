@@ -114,3 +114,51 @@ body {
   width: calc(8% + var(--mic, 0) * 92%);
   transition: width 80ms linear;
 }
+
+/* ── Motion ────────────────────────────────────────────────────────────────
+   Named properties only, one easing family, and every animation stops under
+   prefers-reduced-motion. Motion here marks something real happening on the
+   call: a line arriving, a medicine written down, a row being asked about. */
+@theme {
+  --ease-pop: cubic-bezier(0.2, 1.4, 0.4, 1);
+  --animate-bubble-in: bubble-in 280ms var(--ease-arrive) both;
+  --animate-card-in: card-in 420ms var(--ease-arrive) both;
+  --animate-pop: pop 360ms var(--ease-pop) both;
+  --animate-asking: asking 1.8s ease-in-out infinite;
+  --animate-fade-in: fade-in 320ms ease-out both;
+
+  @keyframes bubble-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(14px); }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.4); }
+  }
+  @keyframes asking {
+    0%, 100% { box-shadow: 0 0 0 3px rgb(194 65 12 / 0.22); }
+    50% { box-shadow: 0 0 0 8px rgb(194 65 12 / 0.06); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bubble-in,
+  .animate-card-in,
+  .animate-pop,
+  .animate-fade-in,
+  .animate-asking {
+    animation: none !important;
+  }
+}
+
+/* Sliding pill behind the active tab. */
+.tab-pill {
+  transition: transform 320ms var(--ease-arrive), width 320ms var(--ease-arrive);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-pill { transition: none; }
+}

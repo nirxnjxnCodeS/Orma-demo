@@ -10,6 +10,7 @@ import { DebugReadout } from "./DebugReadout";
 import { MedicineCard } from "./MedicineCard";
 import { buildSchedule } from "@/lib/schedule";
 import { En, Said } from "./Said";
+import { Icon, type IconName } from "./Icon";
 
 const KIND_TITLE = {
   visit: "After the doctor visit",
@@ -36,6 +37,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   const live = !idle;
   const haloMode = idle ? "idle" : phase === "RINGING" ? "ringing" : "live";
   const hasRecord = record.medicines.length > 0;
+  const confirmedCount = record.medicines.filter((m) => m.confirmation === "confirmed").length;
 
   // D shows the state machine (presenter aid).
   useEffect(() => {
@@ -107,7 +109,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             ))}
 
             {listening && live && (
-              <div className="rounded-xl border border-halo/40 bg-halo/10 px-4 py-3 text-center" role="status">
+              <div className="animate-bubble-in rounded-xl border border-halo/40 bg-halo/10 px-4 py-3 text-center" role="status">
+                <Icon name="mic" size={20} className="mx-auto mb-1 text-halo" />
                 <p lang="ml" className="text-[1.05rem] text-call-fg">{STRINGS.call.listening.ml}</p>
                 <p className="text-[0.9rem] text-call-dim">
                   {STRINGS.call.listening.en} speak now, then pause for 4 seconds
@@ -119,8 +122,9 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             )}
 
             {problem && (
-              <div className="rounded-xl border border-red-400/50 bg-red-500/15 px-4 py-3 text-[0.95rem] text-red-100" role="alert">
-                ⚠️ {problem}
+              <div className="flex items-start gap-2.5 rounded-xl border border-red-400/50 bg-red-500/15 px-4 py-3 text-[0.95rem] text-red-100" role="alert">
+                <Icon name="alert" size={18} className="mt-0.5" />
+                <span>{problem}</span>
               </div>
             )}
 
@@ -157,28 +161,38 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
 
       {/* ── What Orma is writing down ─────────────────────────── */}
       <section aria-label="What Orma is writing down" className="min-w-0">
-        <h2 className="text-[1.4rem] font-bold text-ink">What Orma is writing down</h2>
-        <p className="mt-1 text-[1rem] text-ink-2">
-          Built from the patient's own words — never turned into drug names. The family sees this on their dashboard.
-        </p>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div>
+            <h2 className="text-[1.6rem] font-bold leading-tight tracking-[-0.02em] text-ink">What Orma is writing down</h2>
+            <p className="mt-1 max-w-[46ch] text-[1rem] text-ink-2">
+              Built from the patient&apos;s own words — never turned into drug names. The family sees this on their dashboard.
+            </p>
+          </div>
+          {hasRecord && <Progress done={confirmedCount} total={record.medicines.length} />}
+        </div>
 
         {!hasRecord ? (
-          <div className="mt-5 rounded-xl border border-dashed border-rule bg-white/60 p-6 text-ink-2">
-            Nothing yet. Press <b>Call Orma</b> to start.
+          <div className="mt-6 grid place-items-center rounded-2xl border border-dashed border-rule bg-white/50 px-6 py-14 text-center">
+            <Icon name="pill" size={28} className="text-ink-2/60" />
+            <p className="mt-3 text-[1.1rem] font-bold text-ink">Nothing written down yet</p>
+            <p className="mt-1 max-w-[34ch] text-ink-2">
+              Press <b>Call Orma</b>. Each medicine appears here the moment Orma hears it.
+            </p>
           </div>
         ) : (
           <>
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-              {record.medicines.map((m) => (
-                <MedicineCard key={m.id} m={m} asking={live && view.askingId === m.id} />
+              {record.medicines.map((m, i) => (
+                <MedicineCard key={m.id} m={m} index={i} asking={live && view.askingId === m.id} />
               ))}
             </ul>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {record.tests.length > 0 && (
-                <Fact label="Tests to do" value={record.tests.join(", ")} />
+                <Fact icon="testTube" label="Tests to do" value={record.tests.join(", ")} />
               )}
               <Fact
+                icon="calendar"
                 label="Next visit"
                 value={record.nextVisit ?? record.nextVisitRaw}
                 note={finished && record.nextVisitConfirmation !== "confirmed" ? "Not confirmed yet" : undefined}
@@ -188,11 +202,11 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
         )}
 
         {hasRecord && idle && (
-          <div className="mt-6 rounded-xl border border-rule bg-white p-5">
-            <h3 className="text-[1.1rem] font-bold text-ink">Later, Orma calls back</h3>
+          <div className="animate-card-in mt-6 rounded-2xl border border-rule bg-white p-5">
+            <h3 className="text-[1.15rem] font-bold text-ink">Later, Orma calls back</h3>
             {buildSchedule(record).reminders.some((r) => r.time) && (
-              <p className="mt-1 text-[0.95rem] text-ink">
-                ⏰ Reminder calls every day at{" "}
+              <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[0.95rem] text-ink">
+                <Icon name="alarm" size={17} className="text-st-new" /> Reminder calls every day at{" "}
                 <b>
                   {[...new Set(buildSchedule(record).reminders.filter((r) => r.time).map((r) => r.time))].join(", ")}
                 </b>
@@ -202,8 +216,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               In the real product these happen on their own. Try them here:
             </p>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-              <FollowUp onClick={() => void start("dose")} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
-              <FollowUp onClick={() => void start("previsit")} title="Day-before-visit call" sub="Reads out only what changed" />
+              <FollowUp icon="pill" onClick={() => void start("dose")} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
+              <FollowUp icon="calendar" onClick={() => void start("previsit")} title="Day-before-visit call" sub="Reads out only what changed" />
             </div>
           </div>
         )}
@@ -212,9 +226,10 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
           <button
             type="button"
             onClick={onOpenDashboard}
-            className="mt-4 w-full rounded-xl bg-ink px-5 py-3.5 text-[1.05rem] font-bold text-paper sm:w-auto"
+            className="group mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-ink px-6 py-3.5 text-[1.05rem] font-bold text-paper sm:w-auto"
           >
-            See it on the family dashboard →
+            See it on the family dashboard
+            <Icon name="arrowRight" size={18} className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>
         )}
 
@@ -241,7 +256,7 @@ function Bubble({
 }) {
   const orma = who === "orma";
   return (
-    <div className={`flex ${orma ? "justify-start" : "justify-end"}`}>
+    <div className={`animate-bubble-in flex ${orma ? "justify-start" : "justify-end"}`}>
       <div
         className={`max-w-[88%] rounded-2xl px-4 py-2.5 ${
           orma ? "rounded-bl-sm bg-white/10" : "rounded-br-sm bg-halo/20"
@@ -261,26 +276,82 @@ function Bubble({
   );
 }
 
-function Fact({ label, value, note }: { label: string; value: string | null; note?: string }) {
+function Fact({
+  icon,
+  label,
+  value,
+  note,
+}: {
+  icon: IconName;
+  label: string;
+  value: string | null;
+  note?: string;
+}) {
   return (
-    <div className="rounded-xl border border-rule bg-white p-4">
-      <p className="text-[0.85rem] font-bold tracking-wide text-ink-2 uppercase">{label}</p>
-      <p className="mt-1 text-[1.15rem] font-bold text-ink">{value ? <En text={value} /> : "—"}</p>
-      {value && <p lang="ml" className="text-[0.95rem] text-ink-2">Their words: {value}</p>}
-      {note && <p className="mt-1 text-[0.9rem] font-bold text-open-fg">◌ {note}</p>}
+    <div className="animate-card-in flex gap-3 rounded-2xl border border-rule bg-white p-4">
+      <Icon name={icon} size={20} className="mt-0.5 text-ink-2" />
+      <div className="min-w-0">
+        <p className="text-[0.8rem] font-bold tracking-[0.08em] text-ink-2 uppercase">{label}</p>
+        <p className="mt-0.5 text-[1.2rem] font-bold text-ink">{value ? <En text={value} /> : "—"}</p>
+        {value && (
+          <p className="text-[0.92rem] text-ink-2">
+            Their words: <span lang="ml" className="text-ink">{value}</span>
+          </p>
+        )}
+        {note && (
+          <p className="mt-1 flex items-center gap-1.5 text-[0.9rem] font-bold text-open-fg">
+            <Icon name="circleDashed" size={15} /> {note}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
 
-function FollowUp({ onClick, title, sub }: { onClick: () => void; title: string; sub: string }) {
+/** "3 of 4 confirmed" — the confirmation loop, visible at a glance. */
+function Progress({ done, total }: { done: number; total: number }) {
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+  return (
+    <div className="min-w-[11rem]" aria-label={`${done} of ${total} confirmed`}>
+      <p className="text-right text-[0.95rem] text-ink-2">
+        <span className="text-[1.35rem] font-bold text-ink tabular-nums">{done}</span>
+        <span className="text-ink-2"> / {total} confirmed</span>
+      </p>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-rule/70">
+        <div
+          className="h-full rounded-full bg-ok transition-[width] duration-500 ease-[var(--ease-arrive)]"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function FollowUp({
+  icon,
+  onClick,
+  title,
+  sub,
+}: {
+  icon: IconName;
+  onClick: () => void;
+  title: string;
+  sub: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex-1 rounded-lg border border-ink-2/30 px-4 py-3 text-left hover:bg-stone-50"
+      className="group flex flex-1 cursor-pointer items-center gap-3 rounded-xl border border-rule bg-paper/40 px-4 py-3 text-left transition-[border-color,transform,background-color] duration-200 hover:-translate-y-0.5 hover:border-ink-2/40 hover:bg-white"
     >
-      <span className="block text-[1.05rem] font-bold text-ink">📞 {title}</span>
-      <span className="block text-[0.9rem] text-ink-2">{sub}</span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-call-bg text-halo">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[1.05rem] font-bold text-ink">{title}</span>
+        <span className="block text-[0.9rem] text-ink-2">{sub}</span>
+      </span>
+      <Icon name="arrowRight" size={18} className="text-ink-2 transition-transform duration-200 group-hover:translate-x-1" />
     </button>
   );
 }
