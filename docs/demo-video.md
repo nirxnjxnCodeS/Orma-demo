@@ -82,13 +82,17 @@ Click **Print for the doctor**.
 > "No app. No smartphone. No internet. A keypad phone and her own voice. It runs
 > with no API key at all — and with one, it's real Malayalam speech, end to end."
 
-If you have a Sarvam key: insert 10–15 seconds of a live call recorded
-separately on a laptop (`.env` set, `npm run dev`), speaking Malayalam into the
-mic. It is the proof the voice is real.
+**Insert 10–15 seconds of a real voice** — it is the proof the voice is real.
+Record it separately, in **Chrome**, no key needed: on the call screen press
+**Speak to Orma yourself** and say the sentence shown under **Try saying** in
+Malayalam. Your words appear as you speak, then the medicines appear on the
+right. Keep the take where Orma asks its first question. (With a Sarvam key
+set, the same button goes through Sarvam instead.)
 
 ## Don't say
 
 - That it runs on real phones today. It simulates the call in the browser.
+  ("The phone line is the same call with a different audio connection" is fine.)
 - Anything that sounds like medical advice. Orma records what she was told and
   repeats it.
 - That it understands every language. Malayalam is what's wired up.
