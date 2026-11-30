@@ -367,7 +367,7 @@ export function createBrowserIO(
           else interim += ` ${r[0].transcript}`;
         }
         hooks.onInterim?.(`${finals} ${interim}`.trim());
-        armQuiet(2500);
+        armQuiet(3000);
       };
       rec.onsoundstart = startEnvelope;
       rec.onsoundend = stopEnvelope;
