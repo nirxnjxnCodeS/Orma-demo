@@ -23,7 +23,7 @@ export function Halo({ mode, ringRef }: HaloProps) {
         } ${mode === "idle" ? "opacity-30!" : ""}`}
       />
       <div className="absolute inset-5 grid place-items-center rounded-full bg-call-fg/[0.07]">
-        <span className="text-[3.5rem] font-bold leading-none text-call-fg">O</span>
+        <span className="font-serif text-[3.8rem] leading-none font-semibold text-call-fg">O</span>
       </div>
     </div>
   );

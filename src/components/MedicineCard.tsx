@@ -3,24 +3,19 @@
 import { MAX_REASKS } from "@/lib/conversation";
 import type { Medicine } from "@/lib/types";
 import { reminderSummary } from "@/lib/schedule";
-import { Icon, type IconName } from "./Icon";
 import { En } from "./Said";
+import { StatusWord, Tick } from "./Ink";
 
 /**
- * One medicine: English first, the patient's own Malayalam words underneath,
- * one status chip and one confirmation line.
+ * One medicine, set like a line in a printed record: the English name in
+ * serif, her own Malayalam words beneath it, a status word, and whether it was
+ * confirmed on the call.
  *
- * The card arrives with a short rise as Orma writes it down; the card being
- * asked about pulses; the confirm check pops in. Each motion marks something
- * that actually happened on the call.
+ * Motion is tied to what happens on the call. The name wipes in like ink when
+ * Orma writes it down. When Orma turns to ask about it, a warm wash comes up
+ * and a bar draws down the edge. The tick draws when she confirms it. A
+ * medicine the doctor stopped is struck through by a line that draws across.
  */
-
-const STATUS: Record<Medicine["status"], { label: string; icon: IconName; cls: string }> = {
-  new: { label: "New", icon: "plus", cls: "bg-blue-50 text-st-new ring-blue-200" },
-  continued: { label: "Same as before", icon: "equal", cls: "bg-stone-100 text-st-same ring-stone-300" },
-  changed: { label: "Changed", icon: "arrowRight", cls: "bg-amber-50 text-st-changed ring-amber-200" },
-  stopped: { label: "Stopped", icon: "x", cls: "bg-red-50 text-st-stopped ring-red-200" },
-};
 
 type Check = "waiting" | "asking" | "confirmed" | "unclear";
 
@@ -32,162 +27,139 @@ function check(m: Medicine): Check {
 
 export function MedicineCard({
   m,
-  showCheck = true,
   asking = false,
   index = 0,
+  question = null,
+  variant = "call",
+  showCheck = true,
 }: {
   m: Medicine;
-  showCheck?: boolean;
   /** Orma is asking about this row right now (either question). */
   asking?: boolean;
   /** Position in the list, for the staggered arrival. */
   index?: number;
+  /** The question being asked about this row, shown inside it. */
+  question?: { ml: string; en: string } | null;
+  /** "call": full row with details. "compact": the dashboard's shorter row. */
+  variant?: "call" | "compact";
+  showCheck?: boolean;
 }) {
-  const s = STATUS[m.status];
   const c: Check = asking ? "asking" : check(m);
   const stopped = m.status === "stopped";
-  const detail = [m.dose, m.frequency].filter(Boolean).join(" · ");
-  const reminders = !stopped ? reminderSummary(m) : null;
+  const delay = `${index * 110}ms`;
+
+  const name = (
+    <div className="min-w-0">
+      <p
+        className="animate-ink-in font-serif text-[1.65rem] leading-[1.08] font-semibold tracking-[-0.01em] text-ink"
+        style={{ animationDelay: delay }}
+      >
+        <span className={stopped ? "strike" : ""}>
+          <En text={m.spokenName} />
+        </span>
+      </p>
+      <p lang="ml" className="mt-1 text-[0.95rem] text-ink-2">
+        {m.spokenName}
+      </p>
+    </div>
+  );
+
+  if (variant === "compact") {
+    return (
+      <li className="animate-rise border-b border-rule py-5 first:border-t" style={{ animationDelay: delay }}>
+        <div className="flex items-start justify-between gap-4">
+          {name}
+          <StatusWord status={m.status} />
+        </div>
+        {!stopped && <Details m={m} inline />}
+      </li>
+    );
+  }
 
   return (
     <li
-      style={{ animationDelay: `${index * 90}ms` }}
-      className={`animate-card-in rounded-2xl border bg-white p-4 transition-[border-color,box-shadow] duration-300 ${
-        c === "asking"
-          ? "animate-asking border-open-edge"
-          : c === "unclear"
-            ? "border-dashed border-open-edge"
-            : "border-rule shadow-[0_1px_2px_rgb(27_26_23/0.04)]"
-      } ${stopped ? "bg-stone-50" : ""}`}
+      className={`animate-rise relative border-b py-6 ${
+        c === "asking" ? "animate-wash -mx-5 border-transparent bg-wash px-5" : "border-rule"
+      }`}
+      style={{ animationDelay: delay }}
+      aria-current={c === "asking" ? "step" : undefined}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p
-            className={`text-[1.3rem] font-bold leading-tight tracking-[-0.01em] ${
-              stopped ? "text-ink-2 line-through decoration-2" : "text-ink"
-            }`}
-          >
-            <En text={m.spokenName} />
-          </p>
-          <p className="mt-1 text-[0.92rem] text-ink-2">
-            Their words: <span lang="ml" className="text-ink">{m.spokenName}</span>
-          </p>
+      {c === "asking" && (
+        <span aria-hidden="true" className="animate-bar absolute inset-y-0 left-0 w-[3px] origin-top bg-halo" />
+      )}
+
+      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-[1.1fr_1fr_auto]">
+        {name}
+        <div>{stopped ? <p className="text-[1rem] text-ink-2">Stopped by the doctor</p> : <Details m={m} />}</div>
+        <div className="flex flex-row flex-wrap items-center gap-x-4 gap-y-2 sm:flex-col sm:items-end">
+          <StatusWord status={m.status} />
+          {showCheck && <CheckWord c={c} />}
         </div>
-        <span
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[0.82rem] font-bold ring-1 ${s.cls}`}
-        >
-          <Icon name={s.icon} size={14} strokeWidth={2.5} />
-          {s.label}
-        </span>
       </div>
 
-      {(detail || reminders || m.foodKind || (m.foodReasks ?? 0) >= 2) && !stopped && (
-        <dl className="mt-3 space-y-1.5 border-t border-rule/70 pt-3 text-[1.02rem]">
-          {detail && (
-            <Row icon="pill">
-              {m.status === "changed" && m.previousDose && (
-                <span className="text-ink-2 line-through">
-                  <En text={m.previousDose} />{" "}
-                </span>
-              )}
-              <span className="font-bold text-ink">
-                <En text={detail} />
-              </span>
-            </Row>
-          )}
-
-          {(m.foodKind || (m.foodReasks ?? 0) >= 2) && (
-            <Row icon="utensils">
-              {m.foodKind ? (
-                <span className="text-ink">
-                  {m.foodKind === "before" ? "Before food" : "After food"}
-                  {m.food && (
-                    <span lang="ml" className="ml-2 text-[0.88rem] text-ink-2">
-                      {m.food}
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span className="font-bold text-open-fg">Before or after food isn&apos;t clear</span>
-              )}
-            </Row>
-          )}
-
-          {reminders && (
-            <Row icon="alarm" tone="text-st-new">
-              <span className="text-st-new">Reminder calls · {reminders}</span>
-            </Row>
-          )}
-        </dl>
+      {c === "asking" && question && (
+        <div className="animate-rise mt-5 border-t border-accent/20 pt-4" style={{ animationDelay: "160ms" }}>
+          <p className="text-[0.8rem] font-bold text-accent">Orma is asking</p>
+          <p lang="ml" className="mt-1 text-[1.15rem] text-ink">
+            {question.ml}
+          </p>
+          <p className="animate-caption font-serif text-[1.2rem] text-ink-2 italic">{question.en}</p>
+        </div>
       )}
-
-      {m.doseOutcome && (
-        <p
-          className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.88rem] font-bold ${
-            m.doseOutcome === "taken" ? "bg-green-50 text-ok" : "bg-red-50 text-st-stopped"
-          }`}
-        >
-          <Icon name={m.doseOutcome === "taken" ? "check" : "x"} size={14} strokeWidth={2.5} />
-          Last reminder: {m.doseOutcome === "taken" ? "taken" : "missed"}
-        </p>
-      )}
-
-      {showCheck && <CheckLine c={c} />}
     </li>
   );
 }
 
-function Row({
-  icon,
-  tone = "text-ink-2",
-  children,
-}: {
-  icon: IconName;
-  tone?: string;
-  children: React.ReactNode;
-}) {
+function Details({ m, inline = false }: { m: Medicine; inline?: boolean }) {
+  const amount = [m.dose, m.frequency].filter(Boolean).join(" · ");
+  const food = m.foodKind === "before" ? "Before food" : m.foodKind === "after" ? "After food" : null;
+  const foodUnclear = !m.foodKind && (m.foodReasks ?? 0) >= 2;
+  const times = reminderSummary(m)?.split(", ") ?? [];
+
+  if (inline) {
+    return (
+      <p className="mt-2 text-[1rem] text-ink">
+        {amount ? <En text={amount} /> : <span className="text-ink-3">Amount not clear</span>}
+        {food && <span className="text-ink-2"> · {food.toLowerCase()}</span>}
+        {foodUnclear && <span className="text-accent"> · before/after food not clear</span>}
+      </p>
+    );
+  }
+
   return (
-    <div className="flex items-start gap-2.5">
-      <Icon name={icon} size={17} className={`mt-[3px] ${tone}`} />
-      <div className="min-w-0">{children}</div>
+    <div className="space-y-0.5 text-[1rem] leading-relaxed">
+      <p className="text-ink">{amount ? <En text={amount} /> : <span className="text-ink-3">Amount not clear</span>}</p>
+      {food && <p className="text-ink-2">{food}</p>}
+      {foodUnclear && <p className="text-accent">Before or after food isn&apos;t clear</p>}
+      {m.doseOutcome && (
+        <p className={m.doseOutcome === "taken" ? "text-ok" : "text-st-stopped"}>
+          Last reminder: {m.doseOutcome === "taken" ? "taken" : "missed"}
+        </p>
+      )}
+      {times.length > 0 && (
+        <p className="text-[0.92rem] text-accent">
+          {times.length > 1 ? "Reminders " : "Reminder "}
+          {times.map((t, i) => (
+            <span key={t}>
+              {i > 0 && " · "}
+              <span className="font-serif text-[1.08em] font-semibold">{t}</span>
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }
 
-function CheckLine({ c }: { c: Check }) {
+function CheckWord({ c }: { c: Check }) {
   if (c === "confirmed") {
     return (
-      <p className="mt-3 flex items-center gap-2 text-[0.95rem] font-bold text-ok">
-        <span className="animate-pop inline-flex">
-          <Icon name="checkCircle" size={18} strokeWidth={2.25} />
-        </span>
-        Confirmed on the call
-      </p>
+      <span className="inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-ok">
+        <Tick /> Confirmed
+      </span>
     );
   }
-  if (c === "asking") {
-    return (
-      <p className="mt-3 flex items-center gap-2 text-[0.95rem] font-bold text-open-fg">
-        <span className="relative inline-flex size-2.5">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-open-edge opacity-60 motion-reduce:hidden" />
-          <span className="relative inline-flex size-2.5 rounded-full bg-open-edge" />
-        </span>
-        Orma is asking about this now
-      </p>
-    );
-  }
-  if (c === "unclear") {
-    return (
-      <p className="mt-3 flex items-center gap-2 text-[0.95rem] font-bold text-open-fg">
-        <Icon name="alert" size={17} />
-        Still unclear after two tries — worth checking
-      </p>
-    );
-  }
-  return (
-    <p className="mt-3 flex items-center gap-2 text-[0.95rem] text-ink-2">
-      <Icon name="circleDashed" size={17} />
-      Not asked about yet
-    </p>
-  );
+  if (c === "asking") return <span className="text-[0.875rem] font-bold text-accent">Asking now…</span>;
+  if (c === "unclear") return <span className="text-[0.875rem] font-bold text-st-stopped">Still unclear</span>;
+  return <span className="text-[0.875rem] text-ink-3">Not asked yet</span>;
 }

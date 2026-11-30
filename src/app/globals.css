@@ -2,25 +2,29 @@
 
 /* Font families come from next/font CSS variables set on <html>. */
 @theme inline {
-  --font-sans: var(--font-atkinson), system-ui, sans-serif;
-  --font-ml: var(--font-noto-ml), var(--font-atkinson), sans-serif;
+  --font-sans: var(--font-dm), system-ui, sans-serif;
+  --font-serif: var(--font-crimson), Georgia, serif;
+  --font-ml: var(--font-noto-ml), var(--font-dm), sans-serif;
 }
 
 @theme {
-  --color-call-bg: #0f1412;
+  --color-call-bg: #111513;
   --color-call-fg: #f5f0e6;
-  --color-call-dim: #b4bdb7;
+  --color-call-dim: #a9b1ab;
   --color-halo: #e8b04a;
   --color-end: #c8321f;
-  --color-paper: #faf6ee;
+  --color-paper: #f7f3eb;
   --color-ink: #1b1a17;
-  --color-ink-2: #4a463e;
-  --color-rule: #d9d2c3;
-  --color-st-new: #1d4ed8;
-  --color-st-same: #3f4a44;
-  --color-st-changed: #7a4a00;
-  --color-st-stopped: #9f1d14;
-  --color-ok: #14532d;
+  --color-ink-2: #5b554b;
+  --color-ink-3: #8a8377;
+  --color-rule: #e2dacb;
+  --color-accent: #9a6410;
+  --color-wash: #fbf0db;
+  --color-st-new: #2f5a86;
+  --color-st-same: #5b554b;
+  --color-st-changed: #9a6410;
+  --color-st-stopped: #a3281c;
+  --color-ok: #2d6a3a;
   --color-open-bg: #fff1d6;
   --color-open-fg: #7a2e00;
   --color-open-edge: #c2410c;
@@ -116,49 +120,85 @@ body {
 }
 
 /* ── Motion ────────────────────────────────────────────────────────────────
-   Named properties only, one easing family, and every animation stops under
-   prefers-reduced-motion. Motion here marks something real happening on the
-   call: a line arriving, a medicine written down, a row being asked about. */
+   Every animation stands for something that happens on the call:
+     ink-in   a medicine being written down
+     rise     a line of the conversation arriving
+     caption  the English subtitle following a beat after the Malayalam
+     draw     a confirmation tick being drawn
+     strike   the doctor stopping a medicine
+     wash     Orma turning to ask about a row
+     word     the dashboard's sentence settling into place
+   Named properties only, one easing family, all off under reduced motion. */
 @theme {
-  --ease-pop: cubic-bezier(0.2, 1.4, 0.4, 1);
-  --animate-bubble-in: bubble-in 280ms var(--ease-arrive) both;
-  --animate-card-in: card-in 420ms var(--ease-arrive) both;
-  --animate-pop: pop 360ms var(--ease-pop) both;
-  --animate-asking: asking 1.8s ease-in-out infinite;
-  --animate-fade-in: fade-in 320ms ease-out both;
+  --ease-ink: cubic-bezier(0.65, 0, 0.35, 1);
+  --animate-ink-in: ink-in 720ms var(--ease-ink) both;
+  --animate-rise: rise 420ms var(--ease-arrive) both;
+  --animate-caption: rise 420ms var(--ease-arrive) 200ms both;
+  --animate-wash: wash 500ms ease-out both;
+  --animate-bar: bar 420ms var(--ease-arrive) both;
+  --animate-word: word 640ms var(--ease-arrive) both;
+  --animate-fade: fade 360ms ease-out both;
+  --animate-grow-x: grow-x 700ms var(--ease-ink) both;
 
-  @keyframes bubble-in {
-    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  @keyframes ink-in {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
   }
-  @keyframes card-in {
-    from { opacity: 0; transform: translateY(14px); }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); filter: blur(3px); }
   }
-  @keyframes pop {
-    from { opacity: 0; transform: scale(0.4); }
+  @keyframes wash {
+    from { background-color: transparent; }
   }
-  @keyframes asking {
-    0%, 100% { box-shadow: 0 0 0 3px rgb(194 65 12 / 0.22); }
-    50% { box-shadow: 0 0 0 8px rgb(194 65 12 / 0.06); }
+  @keyframes bar {
+    from { transform: scaleY(0); }
   }
-  @keyframes fade-in {
+  @keyframes word {
+    from { opacity: 0; transform: translateY(0.35em); filter: blur(6px); }
+  }
+  @keyframes fade {
     from { opacity: 0; }
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-bubble-in,
-  .animate-card-in,
-  .animate-pop,
-  .animate-fade-in,
-  .animate-asking {
-    animation: none !important;
+  @keyframes grow-x {
+    from { transform: scaleX(0); }
+  }
+  @keyframes draw {
+    to { stroke-dashoffset: 0; }
   }
 }
 
-/* Sliding pill behind the active tab. */
-.tab-pill {
-  transition: transform 320ms var(--ease-arrive), width 320ms var(--ease-arrive);
+/* The tick draws itself. */
+.draw path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: draw 460ms var(--ease-ink) 120ms forwards;
 }
+
+/* A stopped medicine is struck through by a line that draws across it. */
+.strike { position: relative; color: var(--color-ink-2); }
+.strike::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 55%;
+  height: 1.5px;
+  background: currentColor;
+  transform-origin: left;
+  animation: grow-x 700ms var(--ease-ink) 200ms both;
+}
+
+/* The underline that slides between the two views. */
+.nav-line {
+  transition: transform 420ms var(--ease-arrive), width 420ms var(--ease-arrive);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .tab-pill { transition: none; }
+  .animate-ink-in, .animate-rise, .animate-caption, .animate-wash, .animate-bar,
+  .animate-word, .animate-fade, .animate-grow-x {
+    animation: none !important;
+  }
+  .draw path { animation: none; stroke-dashoffset: 0; }
+  .strike::after { animation: none; }
+  .nav-line { transition: none; }
 }
