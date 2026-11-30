@@ -39,6 +39,8 @@ docker compose up --build
 
 Without Docker: `npm install && npm run dev`. Extractor tests: `npm test`.
 
+How and why we built it, in our own words: [docs/how-we-built.md](docs/how-we-built.md).
+
 ---
 
 ## What happens on a call
