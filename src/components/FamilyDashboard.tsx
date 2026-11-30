@@ -16,6 +16,8 @@ import { buildSchedule, SLOT_LABEL, type Reminder, type Slot } from "@/lib/sched
 import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { Reveal } from "./Ink";
+import { NoteRecorder } from "./NoteRecorder";
+import { compareVisits, type Change } from "@/lib/changes";
 
 /**
  * The family's side: English, read at leisure, on any phone or laptop.
@@ -62,6 +64,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const missedAlert = newestFirst.find((c) => c.kind === "dose" && c.familyNotified) ?? null;
   const lastDose = newestFirst.find((c) => c.kind === "dose") ?? null;
   const missed = missedAlert && lastDose && missedAlert.id === lastDose.id ? missedAlert : null;
+  const visits = newestFirst.filter((c) => c.kind === "visit" && c.record.medicines.length > 0);
+  const previousVisit = visits[1] ?? null;
 
   const shown = newestFirst.filter((c) =>
     filter === "all" ? true : filter === "calls" ? c.kind === "visit" : c.kind !== "visit",
@@ -113,9 +117,22 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
         </section>
       ) : (
         <>
-          <Hero who={patient.callsThem} latest={latest} lastVisit={lastVisit} missed={missed} />
+          <Hero
+            who={patient.callsThem}
+            phone={patient.phone}
+            latest={latest}
+            lastVisit={lastVisit}
+            missed={missed}
+            onAddPhone={() => setEditing(true)}
+          />
+
+          {previousVisit && visits[0] && (
+            <SinceLastVisit previous={previousVisit} latest={visits[0]} who={patient.callsThem} />
+          )}
 
           <Today record={latest.record} who={patient.callsThem} />
+
+          <NoteRecorder who={patient.callsThem} from={patient.viewer} />
 
           <div className="mt-20 grid gap-16 lg:grid-cols-2 lg:gap-[72px]">
             <section>
@@ -196,14 +213,18 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
 
 function Hero({
   who,
+  phone,
   latest,
   lastVisit,
   missed,
+  onAddPhone,
 }: {
   who: string;
+  phone: string;
   latest: CallLog;
   lastVisit: CallLog | null;
   missed: CallLog | null;
+  onAddPhone: () => void;
 }) {
   const record = latest.record;
   const meds = record.medicines;
@@ -231,6 +252,24 @@ function Hero({
           <p className="animate-rise mt-5 max-w-[62ch] text-[1.08rem] leading-relaxed text-ink-2" style={{ animationDelay: "500ms" }}>
             Orma rang at {fmtTime(missed.startedAt)} and heard “later” twice. You might want to give {who} a call.
           </p>
+          <div className="animate-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-3" style={{ animationDelay: "700ms" }}>
+            {phone ? (
+              <a
+                href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+                className="group inline-flex items-center gap-3 rounded-full bg-st-stopped py-3 pr-6 pl-3 font-bold text-white shadow-[0_10px_24px_-12px_rgb(163_40_28/0.7)]"
+              >
+                <span className="grid size-9 place-items-center rounded-full bg-white/15 transition-transform duration-300 group-hover:scale-110">
+                  <Icon name="phone" size={17} />
+                </span>
+                Call {who}
+              </a>
+            ) : (
+              <button type="button" onClick={onAddPhone} className="cursor-pointer font-bold text-st-stopped underline underline-offset-4">
+                Add {who}&apos;s number to call from here
+              </button>
+            )}
+            <PrintLink />
+          </div>
         </>
       ) : (
         <>
@@ -264,10 +303,129 @@ function Hero({
               </>
             )}
           </p>
+          <div className="animate-rise mt-7" style={{ animationDelay: "800ms" }}>
+            <PrintLink />
+          </div>
         </>
       )}
     </section>
   );
+}
+
+/** The record the patient hands the doctor, opened in its own printable page. */
+function PrintLink() {
+  return (
+    <a
+      href="/print"
+      target="_blank"
+      rel="noopener"
+      className="group inline-flex items-center gap-2.5 border-b border-ink pb-1 font-bold text-ink"
+    >
+      <Icon name="printer" size={18} />
+      Print for the doctor
+      <Icon name="arrowRight" size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
+    </a>
+  );
+}
+
+/* ── Between visits ────────────────────────────────────────────────────── */
+
+/**
+ * Like tracked changes in a document: new medicines underlined in green,
+ * stopped ones struck through in red, a changed amount shown old → new.
+ */
+function SinceLastVisit({ previous, latest, who }: { previous: CallLog; latest: CallLog; who: string }) {
+  const changes = compareVisits(previous.record, latest.record);
+  const same = changes.filter((c) => c.kind === "same");
+  const moved = changes.filter((c) => c.kind !== "same");
+
+  return (
+    <section className="mt-20 max-w-4xl">
+      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Since the last visit</h2>
+      <p className="mt-1 text-[0.95rem] text-ink-2">
+        What {who} said on {fmtDay(latest.startedAt)}, compared with {fmtDay(previous.startedAt)}.
+      </p>
+
+      <ul className="mt-6 border-t border-ink">
+        {moved.length === 0 && (
+          <li className="border-b border-rule py-5 font-serif text-[1.3rem] text-ink-3 italic">Nothing changed.</li>
+        )}
+        {moved.map((c, i) => (
+          <ChangeRow key={`${c.kind}-${c.medicine.id}`} c={c} index={i} />
+        ))}
+      </ul>
+      {same.length > 0 && (
+        <p className="mt-4 text-[0.95rem] text-ink-2">
+          No change:{" "}
+          {same.map((c, i) => (
+            <span key={c.medicine.id}>
+              {i > 0 && (i === same.length - 1 ? " and " : ", ")}
+              <En text={c.medicine.spokenName} />
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ChangeRow({ c, index }: { c: Change; index: number }) {
+  const delay = { animationDelay: `${index * 140}ms` };
+  const label =
+    c.kind === "new"
+      ? { text: "New", cls: "text-ok" }
+      : c.kind === "stopped"
+        ? { text: "Stopped", cls: "text-st-stopped" }
+        : c.kind === "changed"
+          ? { text: "Changed", cls: "text-accent" }
+          : { text: "Not mentioned", cls: "text-ink-3" };
+
+  return (
+    <li className="animate-rise grid grid-cols-[7.5rem_1fr] items-baseline gap-4 border-b border-rule py-5" style={delay}>
+      <span className={`text-[0.9rem] font-bold ${label.cls}`}>{label.text}</span>
+      <div>
+        <p className="font-serif text-[1.6rem] leading-tight font-semibold text-ink">
+          <span
+            className={c.kind === "new" ? "ins" : c.kind === "stopped" ? "strike del" : ""}
+            style={{ animationDelay: `${index * 140 + 300}ms` }}
+          >
+            <En text={c.medicine.spokenName} />
+          </span>
+        </p>
+        <p className="mt-1 text-[0.98rem] text-ink-2">
+          {c.kind === "new" && (
+            <>
+              <span lang="ml">{c.medicine.spokenName}</span>
+              {amount(c.medicine) && (
+                <>
+                  {" · "}
+                  <En text={amount(c.medicine)} />
+                </>
+              )}
+            </>
+          )}
+          {c.kind === "stopped" && (c.before ? <>Was <En text={c.before} /></> : "Stopped by the doctor")}
+          {c.kind === "changed" && (
+            <>
+              <span className="text-st-stopped line-through">{c.before ? <En text={c.before} /> : "—"}</span>
+              {"  →  "}
+              <span className="font-bold text-ink">{c.after ? <En text={c.after} /> : "—"}</span>
+            </>
+          )}
+          {c.kind === "unmentioned" && "Taken last time, not mentioned this time — worth asking about."}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function amount(m: Change["medicine"]) {
+  return [m.dose, m.frequency].filter(Boolean).join(" · ");
+}
+
+function fmtDay(ms: number) {
+  return new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
 /** Next reminder after now; if none are left today, the first one tomorrow. */
@@ -500,6 +658,7 @@ function PatientForm({ patient, onDone }: { patient: Patient; onDone: (p: Patien
       {field("viewer", "You are their", "Daughter / Son")}
       {field("age", "Age", "72")}
       {field("place", "Place", "Thrissur")}
+      {field("phone", "Phone", "+91 …")}
       <div className="flex items-end gap-2">
         <button type="submit" className="rounded-md bg-ink px-3 py-1.5 font-bold text-paper">Save</button>
         <button type="button" onClick={() => onDone(null)} className="px-2 py-1.5 text-ink-2">Cancel</button>

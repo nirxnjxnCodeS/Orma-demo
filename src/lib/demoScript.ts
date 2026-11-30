@@ -30,11 +30,24 @@ export const DEMO_ANSWERS: Record<string, string[]> = {
   anythingElse: [STRINGS.heard.endTurn.ml],
 };
 
+/** Answers for the follow-up visit (STRINGS.demo.seedTranscriptFollowUp). */
+export const DEMO_ANSWERS_FOLLOW_UP: Record<string, string[]> = {
+  m1: [STRINGS.record.twiceADay.ml],
+  m2: [STRINGS.record.onceADay.ml],
+  m3: [STRINGS.status.stopped.ml],
+  m4: [STRINGS.record.onceADay.ml],
+  nextVisit: ["അടുത്ത മാസം"],
+  "food-m1": [STRINGS.record.afterFood.ml],
+  "food-m2": [STRINGS.record.beforeFood.ml],
+  "food-m4": [STRINGS.record.afterFood.ml],
+  anythingElse: [STRINGS.heard.endTurn.ml],
+};
+
 /** She answers "later" twice, so the dose is marked missed and family told. */
 export const DEMO_DOSE_ANSWERS = [STRINGS.doseCall.later.ml, STRINGS.doseCall.later.ml];
 
-export function demoAnswer(key: string, attempt: number): string {
-  const answers = DEMO_ANSWERS[key] ?? [];
+export function demoAnswer(key: string, attempt: number, set: Record<string, string[]> = DEMO_ANSWERS): string {
+  const answers = set[key] ?? [];
   if (answers.length === 0) return "";
   return answers[Math.min(attempt, answers.length - 1)];
 }

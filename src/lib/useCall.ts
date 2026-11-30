@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
-import { DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
+import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createDemoIO, createLiveIO, type CallIO, type Spoken } from "./io";
 import { extract } from "./extract";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
-import { saveCall, type CallKind, type Line } from "./history";
+import { loadCalls, saveCall, type CallKind, type Line } from "./history";
+import { loadNote, markNotePlayed, playNote } from "./note";
 
 export type { CallKind };
 
@@ -81,7 +82,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   }, []);
 
   const makeIO = useCallback(
-    (live: boolean, current: () => VisitRecord): CallIO => {
+    (live: boolean, current: () => VisitRecord, followUp = false): CallIO => {
       const onSubtitle = (line: Spoken | null) => {
         setSubtitle(line);
         if (line) pushLine({ who: "orma", ml: line.ml, en: line.en, at: Date.now() });
@@ -93,12 +94,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       const hooks = { onListening: setListening, onProblem: setProblem };
       if (live) return createLiveIO(onSubtitle, onHeard, hooks);
       return createDemoIO(onSubtitle, onHeard, (key, attempt) => {
-        if (key === "utterance") return STRINGS.demo.seedTranscript.ml;
+        // Demo visits alternate, so the dashboard always has two different
+        // visits to compare.
+        if (key === "utterance") {
+          return followUp ? STRINGS.demo.seedTranscriptFollowUp.ml : STRINGS.demo.seedTranscript.ml;
+        }
         if (key.startsWith("dose")) {
           return DEMO_DOSE_ANSWERS[Math.min(attempt, DEMO_DOSE_ANSWERS.length - 1)];
         }
         void current;
-        return demoAnswer(key, attempt);
+        return demoAnswer(key, attempt, followUp ? DEMO_ANSWERS_FOLLOW_UP : DEMO_ANSWERS);
       }, hooks);
     },
     [pushLine],
@@ -254,6 +259,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       });
 
       setPhase("CONFIRMING");
+
+      // A voice note from the family plays first, once.
+      const note = loadNote();
+      if (note && !note.playedAt) {
+        await io.say(STRINGS.familyNote.intro);
+        pushLine({ who: "orma", en: `Voice note from ${note.from} · ${note.seconds}s`, at: Date.now() });
+        await playNote(note.data);
+        markNotePlayed();
+      }
+
       let laters = 0;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await io.say({
@@ -281,7 +296,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setPhase("SUMMARY");
       return { record: current, notified: false };
     },
-    [],
+    [pushLine],
   );
 
   const runPreVisitCall = useCallback(
@@ -355,7 +370,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       }
       setMode(live ? "live" : "demo");
 
-      const io = makeIO(live, () => record);
+      const priorVisits = loadCalls().filter((c) => c.kind === "visit" && c.record.medicines.length > 0).length;
+      const io = makeIO(live, () => record, nextKind === "visit" && priorVisits % 2 === 1);
       ioRef.current = io;
       pumpAmplitude();
 

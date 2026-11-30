@@ -74,6 +74,23 @@ export const STRINGS = {
       ml: "ഡോക്ടർ പറഞ്ഞു ഷുഗർ കൂടുതലാണെന്ന്. വെള്ള ഗുളിക രണ്ട് കഴിക്കണം. പ്രഷറിന്റെ ഗുളിക പഴയതുപോലെ തന്നെ. രാത്രിയിലെ ഗുളിക പകുതിയാക്കി. പിങ്ക് ഗുളിക നിർത്താൻ പറഞ്ഞു. ഒരു ബ്ലഡ് ടെസ്റ്റും എടുക്കണം. അടുത്ത മാസം വരാൻ പറഞ്ഞു. അത്രേയുള്ളൂ.",
       en: "Doctor said the sugar is high. Take two of the white tablet. The pressure tablet stays as before. The night tablet was halved. He said to stop the pink tablet. Also need a blood test. Come back next month. That's all.",
     },
+    // The visit after, so the dashboard has two visits to compare. PENDING
+    // PRODUCT-OWNER CHECK: every sentence reuses a phrase from the first
+    // transcript; "മഞ്ഞ ക്യാപ്സ്യൂൾ" comes from the approved medicine-name list.
+    seedTranscriptFollowUp: {
+      ml: "വെള്ള ഗുളിക പഴയതുപോലെ തന്നെ. പ്രഷറിന്റെ ഗുളിക പഴയതുപോലെ തന്നെ. രാത്രിയിലെ ഗുളിക നിർത്താൻ പറഞ്ഞു. മഞ്ഞ ക്യാപ്സ്യൂൾ ഒരു നേരം കഴിക്കണം. അടുത്ത മാസം വരാൻ പറഞ്ഞു. അത്രേയുള്ളൂ.",
+      en: "The white tablet stays as before. The pressure tablet stays as before. He said to stop the night tablet. Take the yellow capsule once a day. Come back next month. That's all.",
+    },
+  },
+
+  // Played before a reminder call when the family has left a voice note.
+  // PENDING PRODUCT-OWNER CHECK.
+  familyNote: {
+    intro: {
+      ml: "വീട്ടിൽ നിന്ന് ഒരു സന്ദേശം ഉണ്ട്. കേൾക്കൂ.",
+      en: "There's a message from home. Listen.",
+      roman: "Veettil ninnu oru sandesham undu. Kelkkoo.",
+    },
   },
 
   // Templates: slots are {name}, {dose}, {nameA}, {nameB}. Bare nouns need no case marking here.

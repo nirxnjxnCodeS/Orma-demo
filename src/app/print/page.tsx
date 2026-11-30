@@ -1,0 +1,179 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { DEFAULT_PATIENT, loadCalls, loadPatient, type CallLog, type Patient } from "@/lib/history";
+import { amountOf, compareVisits } from "@/lib/changes";
+import { En } from "@/components/Said";
+import { StatusWord } from "@/components/Ink";
+import { Icon } from "@/components/Icon";
+
+/**
+ * One page the patient hands the doctor at the next visit: what she told Orma
+ * the doctor said last time, in English with her own words beside it, and what
+ * changed. This answers the question that started the project — "what has
+ * changed since last time?" — before the doctor has to ask it.
+ */
+export default function PrintPage() {
+  const [calls, setCalls] = useState<CallLog[] | null>(null);
+  const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
+
+  useEffect(() => {
+    setCalls(loadCalls());
+    setPatient(loadPatient());
+  }, []);
+
+  if (calls === null) return null;
+
+  const visits = [...calls].reverse().filter((c) => c.kind === "visit" && c.record.medicines.length > 0);
+  const latest = visits[0];
+  const previous = visits[1];
+
+  return (
+    <div className="min-h-dvh bg-paper text-ink print:bg-white">
+      <div className="sticky top-0 z-10 border-b border-rule bg-paper/90 backdrop-blur-md print:hidden">
+        <div className="mx-auto flex max-w-[52rem] items-center justify-between gap-4 px-6 py-3">
+          <a href="/" className="text-[0.95rem] text-ink-2 underline underline-offset-2 hover:text-ink">
+            Back to Orma
+          </a>
+          {latest && (
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-bold text-paper"
+            >
+              <Icon name="printer" size={17} /> Print
+            </button>
+          )}
+        </div>
+      </div>
+
+      <article className="animate-rise mx-auto max-w-[52rem] bg-white px-10 py-12 shadow-[0_20px_50px_-30px_rgb(27_26_23/0.35)] sm:my-10 print:my-0 print:max-w-none print:px-0 print:py-0 print:shadow-none">
+        {!latest ? (
+          <p className="font-serif text-[1.6rem] text-ink-3 italic">No doctor-visit calls yet, so there is nothing to print.</p>
+        ) : (
+          <>
+            <header className="flex items-start justify-between gap-6 border-b-2 border-ink pb-5">
+              <div>
+                <p className="text-[0.85rem] text-ink-2">Medicines as told by the patient</p>
+                <h1 className="mt-1 font-serif text-[2.4rem] leading-none font-semibold">{patient.name}</h1>
+                <p className="mt-2 text-[0.95rem] text-ink-2">
+                  {patient.age} · {patient.place}
+                  {patient.phone && <> · {patient.phone}</>}
+                </p>
+              </div>
+              <div className="text-right text-[0.85rem] text-ink-2">
+                <p className="font-serif text-[1.4rem] font-semibold text-ink">Orma</p>
+                <p>Recorded {fmt(latest.startedAt)}</p>
+              </div>
+            </header>
+
+            <table className="mt-6 w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-ink text-[0.8rem] text-ink-2">
+                  <th className="py-2 pr-4 font-normal">Medicine</th>
+                  <th className="py-2 pr-4 font-normal">Her words</th>
+                  <th className="py-2 pr-4 font-normal">How she was told to take it</th>
+                  <th className="py-2 font-normal">This visit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.record.medicines.map((m) => (
+                  <tr key={m.id} className="border-b border-rule align-top">
+                    <td className="py-3 pr-4 font-serif text-[1.25rem] font-semibold">
+                      <span className={m.status === "stopped" ? "text-ink-2 line-through" : ""}>
+                        <En text={m.spokenName} />
+                      </span>
+                    </td>
+                    <td lang="ml" className="py-3 pr-4 text-[0.95rem] text-ink-2">
+                      {m.spokenName}
+                    </td>
+                    <td className="py-3 pr-4 text-[0.98rem]">
+                      {m.status === "stopped" ? (
+                        <span className="text-ink-2">Stop</span>
+                      ) : (
+                        <>
+                          {amountOf(m) ? <En text={amountOf(m)} /> : <span className="text-ink-3">Not clear</span>}
+                          {m.foodKind && <span className="text-ink-2"> · {m.foodKind} food</span>}
+                          {m.confirmation !== "confirmed" && (
+                            <span className="block text-[0.85rem] font-bold text-accent">Not confirmed on the call</span>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td className="py-3">
+                      <StatusWord status={m.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {previous && (
+              <section className="mt-8">
+                <h2 className="font-serif text-[1.4rem] font-semibold">
+                  Since the visit before ({fmtDay(previous.startedAt)})
+                </h2>
+                <ul className="mt-2 space-y-1.5 text-[0.98rem]">
+                  {compareVisits(previous.record, latest.record)
+                    .filter((c) => c.kind !== "same")
+                    .map((c) => (
+                      <li key={`${c.kind}-${c.medicine.id}`}>
+                        <b>
+                          <En text={c.medicine.spokenName} />
+                        </b>{" "}
+                        —{" "}
+                        {c.kind === "new"
+                          ? "new"
+                          : c.kind === "stopped"
+                            ? "stopped"
+                            : c.kind === "changed"
+                              ? (
+                                <>
+                                  changed from {c.before ? <En text={c.before} /> : "—"} to {c.after ? <En text={c.after} /> : "—"}
+                                </>
+                              )
+                              : "not mentioned this time"}
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            )}
+
+            <section className="mt-8 grid grid-cols-2 gap-8 border-t border-rule pt-5">
+              <div>
+                <p className="text-[0.85rem] text-ink-2">Tests ordered</p>
+                <p className="mt-1 font-serif text-[1.3rem] font-semibold">
+                  {latest.record.tests.length > 0 ? <En text={latest.record.tests.join(", ")} /> : "None mentioned"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[0.85rem] text-ink-2">Next visit</p>
+                <p className="mt-1 font-serif text-[1.3rem] font-semibold">
+                  {latest.record.nextVisit ?? latest.record.nextVisitRaw ? (
+                    <En text={latest.record.nextVisit ?? latest.record.nextVisitRaw} />
+                  ) : (
+                    "Not mentioned"
+                  )}
+                </p>
+              </div>
+            </section>
+
+            <p className="mt-10 border-t border-ink pt-4 text-[0.85rem] leading-relaxed text-ink-2">
+              This is what the patient remembered the doctor saying, confirmed back to her by voice on a phone call
+              after the visit. Names are in her own words and are never matched to a drug. It is not a prescription —
+              please check it against your own notes.
+            </p>
+          </>
+        )}
+      </article>
+    </div>
+  );
+}
+
+function fmt(ms: number) {
+  return new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function fmtDay(ms: number) {
+  return new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}

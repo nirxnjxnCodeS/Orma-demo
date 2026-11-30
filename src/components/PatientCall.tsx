@@ -11,6 +11,8 @@ import { MedicineCard } from "./MedicineCard";
 import { buildSchedule } from "@/lib/schedule";
 import { En, Said } from "./Said";
 import { Icon } from "./Icon";
+import { normalizeMl } from "@/lib/malayalam";
+import { useEnglish } from "@/lib/useEnglish";
 
 const KIND_TITLE = {
   visit: "After the doctor visit",
@@ -66,6 +68,11 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
           : null;
 
   const asked = view.question && view.question.kind !== "nextVisit" ? view.question : null;
+  // What Orma picked out of her sentence — underlined in her bubble the moment
+  // extraction runs, just before each appears as a row.
+  const picks = hasRecord
+    ? [...record.medicines.map((m) => m.spokenName), ...record.tests, record.nextVisitRaw ?? ""].filter(Boolean)
+    : [];
   const reminderTimes = hasRecord
     ? [...new Set(buildSchedule(record).reminders.filter((r) => r.time).map((r) => r.time as string))]
     : [];
@@ -81,6 +88,12 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             {/* Call header */}
             <div className="flex items-center gap-3.5 border-b border-white/[0.07] px-6 pt-6 pb-4">
               <div className="relative size-[42px] shrink-0">
+                {phase === "RINGING" && (
+                  <>
+                    <span aria-hidden="true" className="animate-ripple absolute inset-0 rounded-full border border-halo" />
+                    <span aria-hidden="true" className="animate-ripple absolute inset-0 rounded-full border border-halo" style={{ animationDelay: "0.9s" }} />
+                  </>
+                )}
                 <div
                   ref={live ? haloRef : undefined}
                   className="halo-ring absolute inset-0 rounded-full border-2 border-halo shadow-[0_0_0_6px_rgb(232_176_74/0.10)]"
@@ -113,7 +126,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               )}
 
               {lines.map((line, i) => (
-                <Bubble key={i} who={line.who} ml={line.ml} en={line.en} name={patient.name} latest={i === lines.length - 1 && live} />
+                <Bubble key={i} who={line.who} ml={line.ml} en={line.en} name={patient.name} latest={i === lines.length - 1 && live} picks={picks} />
               ))}
 
               {listening && live && (
@@ -190,7 +203,12 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             <div className="mt-8" aria-label={`${confirmedCount} of ${record.medicines.length} confirmed`}>
               <p className="flex items-baseline gap-2.5">
                 <span className="font-serif text-[1.9rem] leading-none font-semibold text-ink tabular-nums">
-                  {confirmedCount} of {record.medicines.length}
+                  <span className="inline-block overflow-hidden align-bottom">
+                    <span key={confirmedCount} className="animate-roll inline-block">
+                      {confirmedCount}
+                    </span>
+                  </span>{" "}
+                  of {record.medicines.length}
                 </span>
                 <span className="text-[0.95rem] text-ink-2">confirmed on the call</span>
               </p>
@@ -272,12 +290,14 @@ function Bubble({
   en,
   name,
   latest,
+  picks,
 }: {
   who: "orma" | "patient";
   ml?: string;
   en?: string;
   name: string;
   latest: boolean;
+  picks: string[];
 }) {
   const orma = who === "orma";
   return (
@@ -288,14 +308,64 @@ function Bubble({
         } ${latest ? "shadow-[inset_0_0_0_1px_rgb(232_176_74/0.45)]" : ""}`}
       >
         <p className="mb-1 text-[0.75rem] text-call-dim/80">{orma ? "Orma" : name}</p>
-        <Said
-          ml={ml}
-          en={en}
-          mlClass="text-[1.04rem] leading-relaxed text-call-fg"
-          enClass="animate-caption mt-0.5 text-[0.86rem] leading-snug text-call-dim"
-        />
+        {!orma && ml ? (
+          <Heard text={ml} picks={picks} />
+        ) : (
+          <Said
+            ml={ml}
+            en={en}
+            mlClass="text-[1.04rem] leading-relaxed text-call-fg"
+            enClass="animate-caption mt-0.5 text-[0.86rem] leading-snug text-call-dim"
+          />
+        )}
       </div>
     </div>
+  );
+}
+
+/**
+ * What she said, resolving word by word as Orma hears it. When extraction
+ * runs, the words Orma picked out get underlined in reading order.
+ */
+function Heard({ text, picks }: { text: string; picks: string[] }) {
+  const english = useEnglish(text);
+  const parts = text.split(/(\s+)/);
+  const words = parts.flatMap((p, i) => (p && !/^\s+$/.test(p) ? [i] : []));
+  const clean = (w: string) => normalizeMl(w.replace(/[.,!?।]/g, ""));
+
+  const picked = new Set<number>();
+  for (const phrase of picks) {
+    const target = normalizeMl(phrase).split(/\s+/).filter(Boolean);
+    if (target.length === 0) continue;
+    for (let k = 0; k + target.length <= words.length; k += 1) {
+      if (target.every((t, j) => clean(parts[words[k + j]]) === t)) {
+        for (let j = 0; j < target.length; j += 1) {
+          picked.add(words[k + j]);
+          if (j < target.length - 1) picked.add(words[k + j] + 1);
+        }
+      }
+    }
+  }
+
+  let n = 0;
+  return (
+    <>
+      <p lang="ml" className="text-[1.04rem] leading-relaxed text-call-fg">
+        {parts.map((p, i) => {
+          if (!p) return null;
+          if (/^\s+$/.test(p)) return <span key={i} className={picked.has(i) ? "picked" : undefined}>{p}</span>;
+          const delay = `${n++ * 32}ms`;
+          return (
+            <span key={i} className={`animate-word inline-block ${picked.has(i) ? "picked" : ""}`} style={{ animationDelay: delay }}>
+              {p}
+            </span>
+          );
+        })}
+      </p>
+      {english && english !== text && (
+        <p className="animate-caption mt-0.5 text-[0.86rem] leading-snug text-call-dim">{english}</p>
+      )}
+    </>
   );
 }
 

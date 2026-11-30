@@ -193,6 +193,61 @@ body {
   transition: transform 420ms var(--ease-arrive), width 420ms var(--ease-arrive);
 }
 
+/* ── Listening, made visible ──────────────────────────────────────────── */
+
+@theme {
+  --animate-ripple: ripple 1.8s ease-out infinite;
+  --animate-roll: roll 460ms var(--ease-arrive) both;
+
+  @keyframes ripple {
+    from { transform: scale(1); opacity: 0.55; }
+    to { transform: scale(2.2); opacity: 0; }
+  }
+  @keyframes roll {
+    from { transform: translateY(65%); opacity: 0; filter: blur(3px); }
+  }
+}
+
+/* The words in her sentence that Orma picked out as medicines, tests and the
+   next visit: an amber underline draws under them the moment extraction runs,
+   just before they appear as rows in the record. */
+.picked {
+  background-image: linear-gradient(var(--color-halo), var(--color-halo));
+  background-repeat: no-repeat;
+  background-position: 0 96%;
+  background-size: 0% 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: underline 760ms var(--ease-ink) both;
+}
+
+/* Tracked changes between visits: inserted in green, deleted in red. */
+.ins {
+  background-image: linear-gradient(var(--color-ok), var(--color-ok));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: underline 760ms var(--ease-ink) both;
+}
+.del::after { background: var(--color-st-stopped); }
+
+@keyframes underline {
+  to { background-size: 100% 2px; }
+}
+
+@media print {
+  @page { size: A4; margin: 16mm; }
+  html, body { background: #fff !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ripple, .animate-roll { animation: none !important; }
+  .animate-ripple { opacity: 0 !important; }
+  .picked, .ins { animation: none; background-size: 100% 2px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-ink-in, .animate-rise, .animate-caption, .animate-wash, .animate-bar,
   .animate-word, .animate-fade, .animate-grow-x {

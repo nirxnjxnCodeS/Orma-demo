@@ -17,6 +17,7 @@ import { STRINGS } from "@/strings";
 /** Her words from the demo script that strings.ts doesn't pair with English. */
 const EXTRA: Record<string, string> = {
   "രണ്ട്": "two",
+  "മഞ്ഞ ക്യാപ്സ്യൂൾ": "yellow capsule",
   "രണ്ട് നേരം": "twice a day",
   "പ്രഷറിന്റെ ഗുളിക": "pressure tablet",
   "രാത്രിയിലെ ഗുളിക": "night tablet",

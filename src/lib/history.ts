@@ -39,6 +39,8 @@ export type Patient = {
   callsThem: string;
   /** Who is signed in to the dashboard. */
   viewer: string;
+  /** Their phone number, so the family can call straight from a missed-dose alert. */
+  phone: string;
 };
 
 export const DEFAULT_PATIENT: Patient = {
@@ -47,6 +49,7 @@ export const DEFAULT_PATIENT: Patient = {
   place: "Thrissur",
   callsThem: "Amma",
   viewer: "Daughter",
+  phone: "",
 };
 
 const CALLS_KEY = "orma.calls.v1";
