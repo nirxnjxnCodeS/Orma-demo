@@ -1,85 +1,94 @@
-# Demo video — shot list
+# Demo video — walkthrough
 
-**Hard limits:** YouTube, public or unlisted, **3 minutes or less**. Vimeo and
-Drive links are rejected. Show the product working.
+**Limits:** YouTube, public or unlisted, **3:00 or less**. Vimeo and Google
+Drive links are rejected. It has to show the product working.
 
-**Setup before recording**
-- `npm run dev`, browser at phone width (~390px) so it reads as a phone.
-- Have the Malayalam sentence ready to say out loud, or run demo mode.
-- Press `G` once if you want the English gloss visible for non-Malayalam judges.
-  Recommended: leave it OFF for the first run, ON for the record sheet.
-- Record in one take. Editing costs more time than a retake.
+## Before you press record
 
----
+1. Open the app in a **private window**: the deployed link, or `localhost:3000`.
+2. Family dashboard → **Clear demo history** (bottom of Calls).
+3. Family dashboard → **Edit** → put any phone number in **Phone** → Save.
+   This is what makes the "Call Amma" button appear later.
+4. Browser window about **1440 × 900**, zoom 100%. Hide bookmarks, turn on Do
+   Not Disturb.
+5. Use a recorder that captures **system audio** (OBS, Loom or Screen Studio —
+   the macOS screenshot recorder does not). The voice note is the only sound
+   the demo makes; everything else is subtitles, so narrate over it.
+6. Do one silent practice run, then Clear demo history again before the take.
 
-## 0:00–0:25 · The problem
+## The take
 
-Screen: the clinic prescription, or just the idle call screen.
+### 0:00 – 0:20 · The problem (on the empty call screen)
 
-> "My grandmother comes back from the OPD with a prescription handwritten in
-> English and instructions the doctor said out loud. By evening half of it is
-> gone. Nothing is written down anywhere, so at the next visit the doctor asks
-> what changed, and nobody knows."
+> "When an elderly patient leaves an OPD in Kerala, the doctor's instructions
+> were spoken, and the prescription is in English she reads little of. By
+> evening half of it is gone, and nothing carries to the next visit. Orma is one
+> free phone call on the way out of the clinic."
 
-> "She reads Malayalam perfectly well. What she can't do is read English
-> handwriting or type Malayalam on a phone. So Orma listens instead."
+### 0:20 – 1:25 · The visit call
 
-## 0:25–1:10 · The call
+Press **Call Orma**. Let it run.
 
-Press **Call Orma**. Let the ring and the prompt play. Then speak — or let demo
-mode speak:
+- While it rings: the halo pulses outward.
+- Her sentence arrives word by word. **Wait for the amber underlines** to sweep
+  through it — say:
+  > "She just talks, the way she'd tell a neighbour. Orma picks out the
+  > medicines, the test and the next visit — and writes each one down in her
+  > own words."
+- When Orma asks *രണ്ട് ഗുളികയാണോ, അതോ രണ്ടുനേരമാണോ?*, say:
+  > "'Randu' means two — but two tablets, or twice a day? That's a doubled dose.
+  > Orma doesn't guess. It asks. And it never asks 'is that right?', because an
+  > elderly patient says yes to be polite."
+- Point at the counter as it ticks up: "two of four… three… four, confirmed".
 
-> ഡോക്ടർ പറഞ്ഞു ഷുഗർ കൂടുതലാണെന്ന്. വെള്ള ഗുളിക രണ്ട് കഴിക്കണം. പ്രഷറിന്റെ ഗുളിക പഴയതുപോലെ
-> തന്നെ. രാത്രിയിലെ ഗുളിക പകുതിയാക്കി. പിങ്ക് ഗുളിക നിർത്താൻ പറഞ്ഞു. ഒരു ബ്ലഡ് ടെസ്റ്റും
-> എടുക്കണം. അടുത്ത മാസം വരാൻ പറഞ്ഞു. അത്രേയുള്ളൂ.
+The full call is about 80 seconds. In the edit, speed up the before/after-food
+questions (1.5–2×) so this section lands near 65 seconds.
 
-Say nothing over the record sheet rising. Let it be watched.
+**Cut.** Off camera, press **New visit call** and let the second visit run to
+the end. That is next month's visit.
 
-> "One sentence. Malayalam grammar, English medicine words — that's how people
-> actually talk. Four medicines, one new, one unchanged, one halved, one stopped."
+### 1:25 – 1:50 · A month later (Family dashboard)
 
-## 1:10–1:50 · The part that matters
+Open **Family dashboard**.
 
-Let the **രണ്ട്** question play. Then, over the re-ask:
+> "A month later, after the next visit. This is what her daughter in Dubai sees."
 
-> "രണ്ട് means two. It doesn't say two of what — two tablets, or twice a day.
-> That's a doubled dose. So Orma doesn't guess. It asks."
+- Read the big sentence aloud.
+- Scroll to **Since the last visit**:
+  > "The night tablet was stopped, a new yellow capsule was added — tracked
+  > like changes in a document."
+- Scroll past **Today**: "and Orma rings her at these times."
 
-She repeats the number. Orma says it didn't catch that and asks again. Then
-she says രണ്ടുനേരം and the row closes.
+### 1:50 – 2:25 · Voice note and a missed dose
 
-> "This ambiguity exists in Malayalam and has no English equivalent. A product
-> translated into Malayalam would never find it."
+- Under **A note for Amma**, press **Record a voice note** and say something
+  short, e.g. "Amma, take your tablet, I'll call you on Sunday." Stop.
+- Go to **Patient's call** → **Dose reminder**.
+  > "Her daughter's voice plays first. Then the reminder."
+- She answers "later" twice. Back to **Family dashboard**: the sentence is red.
+  > "If she says 'later' twice, the family knows the same day."
+- Hover the **Call Amma** button (don't click it).
 
-## 1:50–2:20 · The rule
+### 2:25 – 2:45 · For the doctor
 
-Point at a row.
+Click **Print for the doctor**.
 
-> "It says വെള്ള ഗുളിക — white tablet. Not Metformin. It never resolves her words
-> into a drug name, because guessing a drug name means inventing a prescription.
-> That's also why the extraction is rule-based, not a model: rules can't invent
-> a name that was never said."
+> "And before the next appointment, one page for the doctor: what she was
+> told, in her words and in English, and what changed. The question nobody
+> could answer at the last visit — answered before it's asked."
 
-> "Every question is a real question. Never 'is that right?' — she'd say yes to
-> be polite, and that confirms nothing."
+### 2:45 – 3:00 · Close (back on the call screen)
 
-## 2:20–2:50 · It keeps working
+> "No app. No smartphone. No internet. A keypad phone and her own voice. It runs
+> with no API key at all — and with one, it's real Malayalam speech, end to end."
 
-Press **Simulate dose call**, then **Simulate pre-visit call**.
+If you have a Sarvam key: insert 10–15 seconds of a live call recorded
+separately on a laptop (`.env` set, `npm run dev`), speaking Malayalam into the
+mic. It is the proof the voice is real.
 
-> "A call at each dose time. Two 'later' answers and family is told. Before the
-> next appointment, it reads out only what changed — so she walks in able to
-> answer the question nobody could answer before."
+## Don't say
 
-## 2:50–3:00 · Close
-
-> "No app, no smartphone, no internet. It runs with no API key at all —
-> `docker compose up` and it's the full flow. Orma records what she was told,
-> and repeats it back."
-
----
-
-## Do not say
-- Don't claim it's deployed to real phones. It simulates a call in the browser.
-- Don't claim medical accuracy. Orma gives no advice; it records and repeats.
-- Don't oversell the language coverage. Malayalam is what's wired up.
+- That it runs on real phones today. It simulates the call in the browser.
+- Anything that sounds like medical advice. Orma records what she was told and
+  repeats it.
+- That it understands every language. Malayalam is what's wired up.
