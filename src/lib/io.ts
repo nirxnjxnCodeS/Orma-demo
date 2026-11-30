@@ -11,6 +11,12 @@
 
 export type Spoken = { ml?: string; en: string };
 
+/** What the screen should show besides subtitles: "speak now", or a problem to fix. */
+export type CallHooks = {
+  onListening?: (on: boolean) => void;
+  onProblem?: (message: string | null) => void;
+};
+
 export type CallIO = {
   mode: "demo" | "live";
   /** Orma speaks. Resolves when she has finished. */
@@ -37,6 +43,7 @@ export function createDemoIO(
   onSubtitle: (line: Spoken | null) => void,
   onHeard: (text: string) => void,
   answerFor: (key: string, attempt: number) => string,
+  hooks: CallHooks = {},
 ): CallIO {
   let level = 0;
   let cancelled = false;
@@ -70,12 +77,14 @@ export function createDemoIO(
     async listen(key, attempt) {
       if (cancelled) return "";
       onSubtitle(null);
+      hooks.onListening?.(true);
       // A beat before she starts: she is thinking, not typing.
       await wait(700);
       startEnvelope();
       const text = answerFor(key, attempt);
       await wait(Math.min(4000, 800 + text.length * 70));
       stopEnvelope();
+      hooks.onListening?.(false);
       onHeard(text);
       return text;
     },
@@ -94,6 +103,7 @@ export function createDemoIO(
 export function createLiveIO(
   onSubtitle: (line: Spoken | null) => void,
   onHeard: (text: string) => void,
+  hooks: CallHooks = {},
 ): CallIO {
   let analyser: AnalyserNode | null = null;
   let context: AudioContext | null = null;
@@ -105,6 +115,9 @@ export function createLiveIO(
     if (stream) return;
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     context = new AudioContext();
+    // Created after awaits, so the browser may start it suspended: then the
+    // level reads flat and every turn looks like silence.
+    await context.resume().catch(() => undefined);
     const source = context.createMediaStreamSource(stream);
     analyser = context.createAnalyser();
     analyser.fftSize = 1024;
@@ -145,8 +158,16 @@ export function createLiveIO(
     async listen() {
       if (cancelled) return "";
       onSubtitle(null);
-      await ensureMic();
+      try {
+        await ensureMic();
+      } catch {
+        hooks.onProblem?.(
+          "Microphone is blocked. Allow it for this site (the icon left of the address bar) and for your browser in System Settings → Privacy & Security → Microphone, then call again.",
+        );
+        return "";
+      }
       if (!stream) return "";
+      hooks.onListening?.(true);
 
       const recorder = new MediaRecorder(stream, {
         mimeType: MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "",
@@ -167,7 +188,8 @@ export function createLiveIO(
       const threshold = Math.max(0.02, ambient * 1.8);
 
       let lastVoice = Date.now();
-      const hardStop = Date.now() + 30000;
+      // Saarika's REST limit is 30 s of audio; stop a little before it.
+      const hardStop = Date.now() + 27000;
       while (Date.now() < hardStop && !cancelled) {
         if (rms() > threshold) lastVoice = Date.now();
         if (Date.now() - lastVoice > 4000) break;
@@ -179,12 +201,42 @@ export function createLiveIO(
         recorder.onstop = () => r();
       });
 
-      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      hooks.onListening?.(false);
+      if (cancelled) return "";
+
+      // Chrome labels its recording "audio/webm;codecs=opus", which Sarvam
+      // rejects (400). Re-encode as 16 kHz mono WAV, which every STT accepts;
+      // if decoding fails, fall back to a plain "audio/webm" label.
+      const recorded = new Blob(chunks);
+      let upload: Blob;
+      let name: string;
+      try {
+        upload = await toWav16k(recorded, context!);
+        name = "turn.wav";
+      } catch {
+        upload = new Blob([recorded], { type: "audio/webm" });
+        name = "turn.webm";
+      }
+
       const form = new FormData();
-      form.append("audio", blob, "turn.webm");
-      const res = await fetch("/api/transcribe", { method: "POST", body: form });
-      const data = await res.json();
-      const text: string = data.transcript ?? "";
+      form.append("audio", upload, name);
+      let text = "";
+      try {
+        const res = await fetch("/api/transcribe", { method: "POST", body: form });
+        const data = (await res.json()) as { transcript?: string; error?: string };
+        text = data.transcript ?? "";
+        if (data.error) {
+          hooks.onProblem?.(`Sarvam couldn't read the audio (${data.error}). Try the call again.`);
+        } else if (!text.trim()) {
+          hooks.onProblem?.(
+            "Orma didn't catch anything. Start speaking after Orma finishes, then stay quiet for 4 seconds to end your turn.",
+          );
+        } else {
+          hooks.onProblem?.(null);
+        }
+      } catch {
+        hooks.onProblem?.("Couldn't reach the speech service. Check the internet connection and try again.");
+      }
       onHeard(text);
       return text;
     },
@@ -197,4 +249,39 @@ export function createLiveIO(
       context = null;
     },
   };
+}
+
+/** Decode any recording the browser made and write it as 16 kHz, 16-bit mono WAV. */
+async function toWav16k(blob: Blob, context: BaseAudioContext): Promise<Blob> {
+  const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+  const rate = 16000;
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+  const source = offline.createBufferSource();
+  source.buffer = decoded;
+  source.connect(offline.destination);
+  source.start();
+  const pcm = (await offline.startRendering()).getChannelData(0);
+
+  const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const ascii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + pcm.length * 2, true);
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i += 1) {
+    const x = Math.max(-1, Math.min(1, pcm[i]));
+    view.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([view.buffer], { type: "audio/wav" });
 }

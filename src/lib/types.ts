@@ -20,6 +20,11 @@ export type Medicine = {
   collidesWith?: string;
   /** How many times we've re-asked this row. Two is the cap. */
   reasks: number;
+  /** Before or after food, as she said it (verbatim). */
+  food?: string | null;
+  foodKind?: "before" | "after" | null;
+  foodConfirmation?: Confirmation;
+  foodReasks?: number;
   /** Dose-call outcome, used by the summary. */
   doseOutcome?: "taken" | "missed";
 };

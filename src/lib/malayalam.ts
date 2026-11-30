@@ -49,6 +49,13 @@ export const STATUS_STEMS: ReadonlyArray<{
 /** Time-of-day words, kept verbatim in the record when present. */
 export const TIME_OF_DAY = ["രാവിലെ", "ഉച്ചയ്ക്ക്", "രാത്രി", "വൈകിട്ട്"];
 
+/** Answers to "before or after food?". Stems, so suffixes still match. */
+export const FOOD_BEFORE = ["മുൻപ", "മുമ്പ", "മുന്പ", "മുന്നെ", "മുന്നേ"];
+export const FOOD_AFTER = ["കഴിഞ്ഞ", "ശേഷം", "ശേഷ", "കഴിച്ചിട്ട"];
+
+/** "No, that's all" — ends the "anything else?" question. */
+export const NOTHING_MORE = ["ഇല്ല", "ഒന്നുമില്ല", "അത്രേയുള്ളൂ", "അത്ര തന്നെ", "അത്രമാത്രം", "അത്രയേ ഉള്ളൂ"];
+
 /** Food-relation phrases. */
 export const FOOD_PHRASES = ["ഭക്ഷണം കഴിഞ്ഞ്", "ഭക്ഷണത്തിനു മുൻപ്"];
 
@@ -96,6 +103,25 @@ export function dominantLanguage(text: string): "ml" | "en" | "other" {
   }
   if (ml === 0 && en === 0) return "other";
   return ml >= en ? "ml" : "en";
+}
+
+/**
+ * Evens out spelling variants that speech-to-text produces for the same word,
+ * so the stems below match. Visually these are the same letters:
+ *   - chillu letters written as consonant + virama + ZWJ  → the atomic chillu
+ *   - "ൻ്റ" (chillu-n + virama + റ)                     → "ന്റ"  (പ്രഷറിൻ്റെ → പ്രഷറിന്റെ)
+ * and one real spelling variant of a status verb:
+ *   - നിറുത്ത (stop, colloquial spelling)               → നിർത്ത
+ */
+export function normalizeMl(text: string): string {
+  return text
+    .replace(/ന്\u200D/g, "ൻ")
+    .replace(/ണ്\u200D/g, "ൺ")
+    .replace(/ര്\u200D/g, "ർ")
+    .replace(/ല്\u200D/g, "ൽ")
+    .replace(/ള്\u200D/g, "ൾ")
+    .replace(/ൻ്റ/g, "ന്റ")
+    .replace(/നിറുത്ത/g, "നിർത്ത");
 }
 
 /** Strips sentence punctuation but keeps Malayalam combining marks intact. */

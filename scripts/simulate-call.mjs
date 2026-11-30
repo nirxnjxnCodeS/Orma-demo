@@ -26,13 +26,15 @@ for (let guard = 0; guard < 40; guard += 1) {
   const question = nextQuestion(record);
   if (!question) break;
 
-  const key = question.kind === "nextVisit" ? "nextVisit" : question.medicineId;
+  const key =
+    question.kind === "nextVisit" ? "nextVisit" : question.kind === "food" ? `food-${question.medicineId}` : question.medicineId;
   const target =
-    question.kind === "medicine"
+    question.kind !== "nextVisit"
       ? record.medicines.find((m) => m.id === question.medicineId)
       : null;
 
-  const answer = demoAnswer(key, target?.reasks ?? record.nextVisitReasks ?? 0);
+  const attempt = question.kind === "food" ? (target?.foodReasks ?? 0) : (target?.reasks ?? record.nextVisitReasks ?? 0);
+  const answer = demoAnswer(key, attempt);
   console.log("ORMA  " + question.ml);
   console.log("SHE   " + answer);
 
@@ -44,7 +46,7 @@ for (let guard = 0; guard < 40; guard += 1) {
 console.log("--- record ---");
 for (const m of record.medicines) {
   console.log(
-    [m.spokenName, m.dose ?? "–", m.frequency ?? "–", m.status, m.confirmation].join("  |  "),
+    [m.spokenName, m.dose ?? "–", m.frequency ?? "–", m.food ?? "–", m.status, m.confirmation].join("  |  "),
   );
 }
 console.log("tests: " + record.tests.join(", "));

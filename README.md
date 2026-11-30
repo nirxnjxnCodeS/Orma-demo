@@ -51,11 +51,28 @@ Without Docker: `npm install && npm run dev`.
    patient says yes to be polite, so a yes/no confirms nothing.
 5. **Summary.** Confirmed, unconfirmed and missed, in her language.
 
-The two buttons below the record replay the **dose call** and the **pre-visit
-call**: in the real product those arrive days later.
+After the visit call, two more calls can be tried from the same screen: the
+**dose reminder** and the **day-before-visit call**. In the real product those
+arrive on their own, days later.
 
-**Presenter keys:** `G` toggles an English gloss under the Malayalam, for anyone
-who doesn't read it. `D` shows the state machine.
+**Every line has an English subtitle.** Orma speaks Malayalam; the English sits
+under each line on screen, always on. In demo mode the English comes from
+`strings.ts` and a short dictionary of the patient's words (`src/lib/english.ts`).
+On a live call the patient's words are translated by Sarvam Translate
+(`/api/translate`). The subtitle is a gloss for the viewer — the record itself
+keeps her Malayalam exactly, and "വെള്ള ഗുളിക" is subtitled "white tablet", never
+a drug name.
+
+`D` shows the state machine (presenter aid).
+
+## Two views
+
+| | Who it's for | What it shows |
+|---|---|---|
+| **Patient's call** | Shows the judges what happens on the call. On her keypad phone this is voice only. | The call as a conversation, Malayalam with English subtitles, and what Orma is writing down. |
+| **Family dashboard** | The patient's family, on any phone or laptop. English. | Current medicines, a missed-dose alert, and the full call history — each call with a one-line summary and the whole conversation. |
+
+Calls are saved in the browser (localStorage), so history survives a refresh.
 
 ---
 
@@ -91,11 +108,17 @@ src/
     conversation.ts       which question to ask, and what an answer does
     useCall.ts            the call, phase by phase
     io.ts                 demo vs live speech, behind one interface
+    english.ts            Malayalam → English subtitles (dictionary + Sarvam, cached)
+    history.ts            saved calls and patient profile (localStorage)
     types.ts  machine.ts  demoScript.ts
-  components/             call surface, record sheet, medicine row
+  components/
+    AppShell.tsx          the two views
+    PatientCall.tsx       the call, with subtitles, and what Orma is writing down
+    FamilyDashboard.tsx   medicines, alerts, call history
   app/api/
     transcribe/           Sarvam Saarika v2.5  (falls back to the seed transcript)
     speak/                Sarvam Bulbul v3     (falls back to silence)
+    translate/            Sarvam Translate     (English subtitles; falls back to the dictionary)
 ```
 
 ## Dependencies
@@ -104,6 +127,7 @@ src/
 |---|---|---|
 | Speech-to-text | Sarvam **Saarika v2.5**, `language_code: ml-IN` | Saarika, not Saaras — Saaras translates to English and would destroy the verbatim record. Language is pinned rather than auto-detected, because detection drifts to English on clinical-noun-heavy speech. |
 | Text-to-speech | Sarvam **Bulbul v3**, `pace 0.85` | Not v4-flash. v4-flash is the newer recommended model and has **no Malayalam** — it fails quietly. |
+| Translation | Sarvam **Translate** (`sarvam-translate:v1`), ml-IN → en-IN | Display only. Subtitles under her words; the record is never rewritten. |
 | Extraction | None | Deterministic. Runs offline, costs nothing, cannot hallucinate a drug name. |
 
 Both speech models sit behind one `SpeechProvider` interface, so moving to
@@ -120,3 +144,16 @@ Google Cloud `ml-IN` is a config change.
   call on a keypad phone, which needs telephony this prototype does not include.
 - Only Malayalam is wired up. Another language shows the record and says so
   aloud rather than going silent.
+- **History is stored in the browser**, on one device. The real product keeps it
+  on a server, against the patient's phone number.
+- **No real logins yet.** The dashboard opens as a demo family member. Planned
+  linking: a family member signs up with their own number and enters the
+  patient's number; on her next call Orma asks her (in Malayalam) whether to
+  share her record, and she presses 1 to allow. Her phone number is the link,
+  and her keypress is her consent.
+- **No prescription upload or verification.** Orma only knows what she
+  remembers; nobody checks it against the written prescription. A future
+  version could let a family member or pharmacist upload the prescription and
+  mark each row as matching or not, with a human confirming every line —
+  automatic reading of handwriting risks inventing a drug name, the exact
+  failure Orma is built to avoid.

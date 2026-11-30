@@ -24,16 +24,45 @@ import {
   TIMES_MARKER,
   TIME_OF_DAY,
   dominantLanguage,
+  normalizeMl,
   tokenize,
 } from "./malayalam";
 import { emptyRecord, type Medicine, type VisitRecord } from "./types";
 
-/** Split on sentence enders, keeping Malayalam danda and the ASCII full stop. */
+/** Split on sentence enders and commas, keeping Malayalam danda and the ASCII full stop. */
 function sentences(text: string): string[] {
   return text
-    .split(/[.।?!\n]+/)
+    .split(/[.,।?!\n]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+const isHead = (token: string) => MEDICINE_HEADS.some((h) => token.startsWith(h));
+
+/**
+ * Speech-to-text often returns a whole turn with no full stops, so one
+ * "sentence" can carry several medicines: "വെള്ള ഗുളിക രണ്ട് നേരം പിങ്ക് ഗുളിക
+ * നിർത്താൻ പറഞ്ഞു". Split it so each medicine keeps only its own words — the
+ * "നിർത്താൻ" belongs to the pink tablet, not the white one.
+ *
+ * A new medicine starts at the word in front of its head noun (its name),
+ * unless that word is a number (a dose) or already belongs to the previous one.
+ */
+function medicineSegments(tokens: string[]): string[][] {
+  const heads = tokens.map((t, i) => (isHead(t) ? i : -1)).filter((i) => i >= 0);
+  if (heads.length <= 1) return [tokens];
+
+  const starts = [0];
+  for (let k = 1; k < heads.length; k += 1) {
+    const h = heads[k];
+    const before = tokens[h - 1];
+    const beforeIsNumber =
+      before !== undefined &&
+      (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n)) || before.startsWith(HALF));
+    const start = h - 1 > heads[k - 1] && !beforeIsNumber ? h - 1 : h;
+    starts.push(start);
+  }
+  return starts.map((s, k) => tokens.slice(s, starts[k + 1] ?? tokens.length));
 }
 
 function findStatus(sentence: string): Medicine["status"] {
@@ -125,9 +154,14 @@ function readDose(tokens: string[], name: string | null): DoseReading {
 }
 
 function findTiming(sentence: string): string | null {
-  const food = FOOD_PHRASES.find((p) => sentence.includes(p));
-  const time = TIME_OF_DAY.find((t) => sentence.includes(t));
-  return [time, food].filter(Boolean).join(" · ") || null;
+  return TIME_OF_DAY.find((t) => sentence.includes(t)) ?? null;
+}
+
+/** Before/after food if she said it in her first turn (still asked about later). */
+function findFood(sentence: string): { food: string; kind: "before" | "after" } | null {
+  const phrase = FOOD_PHRASES.find((p) => sentence.includes(p));
+  if (!phrase) return null;
+  return { food: phrase, kind: phrase === FOOD_PHRASES[1] ? "before" : "after" };
 }
 
 function findTest(tokens: string[]): string | null {
@@ -173,21 +207,24 @@ export function extract(transcript: string): VisitRecord {
   };
 
   let index = 0;
-  for (const sentence of sentences(transcript)) {
-    const tokens = tokenize(sentence);
+  for (const sentence of sentences(normalizeMl(transcript))) {
+    const sentenceTokens = tokenize(sentence);
 
-    const test = findTest(tokens);
+    const test = findTest(sentenceTokens);
     if (test && !record.tests.includes(test)) record.tests.push(test);
 
-    const next = findNextVisit(tokens);
+    const next = findNextVisit(sentenceTokens);
     if (next) record.nextVisitRaw = next;
 
+    for (const tokens of medicineSegments(sentenceTokens)) {
+    const segment = tokens.join(" ");
     const name = findName(tokens);
     if (!name) continue;
 
-    const status = findStatus(sentence);
+    const status = findStatus(segment);
     const { dose, frequency, ambiguous } = readDose(tokens, name);
-    const timing = findTiming(sentence);
+    const timing = findTiming(segment);
+    const food = findFood(segment);
 
     index += 1;
     const medicine: Medicine = {
@@ -198,6 +235,10 @@ export function extract(transcript: string): VisitRecord {
       status,
       confirmation: "unconfirmed",
       reasks: 0,
+      food: food?.food ?? null,
+      foodKind: food?.kind ?? null,
+      foodConfirmation: "unconfirmed",
+      foodReasks: 0,
     };
 
     // "പകുതിയാക്കി" (halved) implies a previous dose we were never told.
@@ -205,6 +246,7 @@ export function extract(transcript: string): VisitRecord {
     if (ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
 
     record.medicines.push(medicine);
+    }
   }
 
   markCollisions(record.medicines);

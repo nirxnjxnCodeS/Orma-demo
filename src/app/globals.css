@@ -66,8 +66,8 @@
 
 html,
 body {
-  background: var(--color-call-bg);
-  color: var(--color-call-fg);
+  background: var(--color-paper);
+  color: var(--color-ink);
 }
 
 /* Malayalam: more vertical room. Matches the element's own or inherited lang. */
@@ -107,4 +107,10 @@ body {
   display: inline-block;
   width: 0.62em;
   text-align: center;
+}
+
+/* "Speak now" level bar: useCall writes --mic (0–1) on <html>. */
+.mic-bar {
+  width: calc(8% + var(--mic, 0) * 92%);
+  transition: width 80ms linear;
 }
