@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
-import { createDemoIO, createLiveIO, type CallIO, type Spoken } from "./io";
+import { createBrowserIO, createDemoIO, createLiveIO, type CallIO, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
+import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import { loadCalls, saveCall, type CallKind, type Line } from "./history";
@@ -23,7 +24,7 @@ export type CallView = {
   askingId: string | null;
   question: Question | null;
   sheetOpen: boolean;
-  mode: "demo" | "live";
+  mode: CallMode;
   familyNotified: boolean;
   /** The conversation so far: what Orma said and what she answered. */
   lines: Line[];
@@ -31,6 +32,9 @@ export type CallView = {
   listening: boolean;
   /** Something the person running the demo needs to fix (mic blocked, STT failed). */
   problem: string | null;
+  /** VOICE: words recognised so far, and an example of what to say. */
+  interim: string;
+  hint: Spoken | null;
 };
 
 const RING_MS = 1500;
@@ -46,12 +50,14 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   const [askingId, setAskingId] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [mode, setMode] = useState<CallMode>("demo");
   const [familyNotified, setFamilyNotified] = useState(false);
 
   const [lines, setLines] = useState<Line[]>([]);
   const [listening, setListening] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [interim, setInterim] = useState("");
+  const [hint, setHint] = useState<Spoken | null>(null);
   const linesRef = useRef<Line[]>([]);
   const endedEarlyRef = useRef(false);
   const pushLine = useCallback((line: Line) => {
@@ -82,7 +88,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   }, []);
 
   const makeIO = useCallback(
-    (live: boolean, current: () => VisitRecord, followUp = false): CallIO => {
+    (callMode: CallMode, current: () => VisitRecord, followUp = false): CallIO => {
       const onSubtitle = (line: Spoken | null) => {
         setSubtitle(line);
         if (line) pushLine({ who: "orma", ml: line.ml, en: line.en, at: Date.now() });
@@ -91,8 +97,23 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         setHeard(text);
         if (text.trim()) pushLine({ who: "patient", ml: text, at: Date.now() });
       };
-      const hooks = { onListening: setListening, onProblem: setProblem };
-      if (live) return createLiveIO(onSubtitle, onHeard, hooks);
+      const hooks = { onListening: setListening, onProblem: setProblem, onInterim: setInterim, onHint: setHint };
+      if (callMode === "live") return createLiveIO(onSubtitle, onHeard, hooks);
+      if (callMode === "voice") {
+        // An example of a good answer, so someone who has never used Orma
+        // knows what to say. The scripted answer, but never the deliberately
+        // ambiguous one.
+        return createBrowserIO(onSubtitle, onHeard, (key): Spoken | null => {
+          if (key === "utterance") return followUp ? STRINGS.demo.seedTranscriptFollowUp : STRINGS.demo.seedTranscript;
+          if (key.startsWith("dose")) {
+            const { taken, later } = STRINGS.doseCall;
+            return { ml: `${taken.ml} / ${later.ml}`, en: `${taken.en} / ${later.en}` };
+          }
+          const set = (followUp ? DEMO_ANSWERS_FOLLOW_UP : DEMO_ANSWERS)[key] ?? [];
+          const ml = set[set.length - 1];
+          return ml ? { ml, en: glossInline(ml) } : null;
+        }, hooks);
+      }
       return createDemoIO(onSubtitle, onHeard, (key, attempt) => {
         // Demo visits alternate, so the dashboard always has two different
         // visits to compare.
@@ -338,7 +359,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   );
 
   const start = useCallback(
-    async (nextKind: CallKind) => {
+    async (nextKind: CallKind, opts: { speak?: boolean } = {}) => {
       ioRef.current?.stop();
       if (frameRef.current) cancelAnimationFrame(frameRef.current);
 
@@ -351,6 +372,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setLines([]);
       setProblem(null);
       setListening(false);
+      setInterim("");
+      setHint(null);
       endedEarlyRef.current = false;
       if (nextKind === "visit") {
         setRecord(emptyRecord);
@@ -368,10 +391,12 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       } catch {
         live = false;
       }
-      setMode(live ? "live" : "demo");
+      // With a key, speaking goes through Sarvam; without one, through Chrome.
+      const callMode: CallMode = live ? "live" : opts.speak ? "voice" : "demo";
+      setMode(callMode);
 
       const priorVisits = loadCalls().filter((c) => c.kind === "visit" && c.record.medicines.length > 0).length;
-      const io = makeIO(live, () => record, nextKind === "visit" && priorVisits % 2 === 1);
+      const io = makeIO(callMode, () => record, nextKind === "visit" && priorVisits % 2 === 1);
       ioRef.current = io;
       pumpAmplitude();
 
@@ -402,7 +427,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           lines: linesRef.current,
           record: finalRecord,
           familyNotified: notified,
-          mode: live ? "live" : "demo",
+          mode: callMode,
           endedEarly: endedEarlyRef.current,
         });
       }
@@ -418,6 +443,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     setPhase("ENDED");
     setSubtitle(null);
     setListening(false);
+    setInterim("");
+    setHint(null);
     setAskingId(null);
     setQuestion(null);
   }, [haloRef]);
@@ -444,6 +471,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     lines,
     listening,
     problem,
+    interim,
+    hint,
   };
 
   return { view, start, hangUp, restore };

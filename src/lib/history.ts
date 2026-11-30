@@ -27,7 +27,7 @@ export type CallLog = {
   lines: Line[];
   record: VisitRecord;
   familyNotified: boolean;
-  mode: "demo" | "live";
+  mode: "demo" | "voice" | "live";
   endedEarly: boolean;
 };
 

@@ -13,6 +13,13 @@ import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { normalizeMl } from "@/lib/malayalam";
 import { useEnglish } from "@/lib/useEnglish";
+import { canSpeakInBrowser } from "@/lib/io";
+
+const MODE_TITLE = {
+  demo: "Demo · scripted voice",
+  voice: "Your voice · Chrome recognition",
+  live: "Live · real voice",
+} as const;
 
 const KIND_TITLE = {
   visit: "After the doctor visit",
@@ -29,10 +36,13 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   const haloRef = useRef<HTMLDivElement>(null);
   const { view, start, hangUp } = useCall(haloRef);
   const [debug, setDebug] = useState(false);
+  // Known only in the browser, so decided after mount.
+  const [canSpeak, setCanSpeak] = useState(false);
+  useEffect(() => setCanSpeak(canSpeakInBrowser()), []);
   const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { phase, record, lines, mode, kind, listening, problem } = view;
+  const { phase, record, lines, mode, kind, listening, problem, interim, hint } = view;
   // SUMMARY means Orma has said goodbye: the call is over.
   const finished = phase === "SUMMARY" || phase === "ENDED";
   const idle = phase === "IDLE" || finished;
@@ -102,7 +112,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               <div className="min-w-0 flex-1">
                 <p className="font-serif text-[1.5rem] leading-none font-semibold">Orma</p>
                 <p className="mt-1 text-[0.82rem] text-call-dim">
-                  {live ? KIND_TITLE[kind] : mode === "demo" ? "Demo · scripted voice" : "Live · real voice"}
+                  {live ? `${KIND_TITLE[kind]}${mode === "demo" ? "" : ` · ${mode === "voice" ? "your voice" : "live"}`}` : MODE_TITLE[mode]}
                 </p>
               </div>
               {live && (
@@ -133,10 +143,24 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                 <div className="animate-rise rounded-2xl border border-halo/35 bg-halo/[0.08] px-4 py-3.5 text-center" role="status">
                   <Icon name="mic" size={20} className="mx-auto mb-1.5 text-halo" />
                   <p lang="ml" className="text-[1.05rem] text-call-fg">{STRINGS.call.listening.ml}</p>
-                  <p className="text-[0.85rem] text-call-dim">Speak now, then pause for four seconds</p>
+                  <p className="text-[0.85rem] text-call-dim">
+                    {mode === "voice" ? "Speak in Malayalam, then pause" : "Speak now, then pause for four seconds"}
+                  </p>
                   <div className="mx-auto mt-2.5 h-1.5 w-40 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                     <div className="mic-bar h-full rounded-full bg-halo" />
                   </div>
+                  {mode === "voice" && interim && (
+                    <p lang="ml" className="mt-3 text-[1rem] leading-relaxed text-call-fg">{interim}</p>
+                  )}
+                  {mode === "voice" && hint && !interim && (
+                    <div className="mt-3 border-t border-white/10 pt-3 text-left">
+                      <p className="text-[0.75rem] font-bold tracking-wide text-halo uppercase">Try saying</p>
+                      <p lang="ml" className="mt-1 text-[0.98rem] leading-relaxed text-call-fg">{hint.ml}</p>
+                      {hint.en && hint.en !== hint.ml && (
+                        <p className="mt-1 font-serif text-[0.95rem] text-call-dim italic">{hint.en}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -166,13 +190,24 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   <PhoneIcon className="rotate-[135deg]" /> End call
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => void start("visit")}
-                  className="flex h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-halo text-[1.05rem] font-bold text-call-bg transition-transform active:scale-[0.98]"
-                >
-                  <PhoneIcon /> {hasRecord ? "New visit call" : "Call Orma"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void start("visit")}
+                    className="flex h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-halo text-[1.05rem] font-bold text-call-bg transition-transform active:scale-[0.98]"
+                  >
+                    <PhoneIcon /> {hasRecord ? "New visit call" : "Call Orma"}
+                  </button>
+                  {canSpeak && (
+                    <button
+                      type="button"
+                      onClick={() => void start("visit", { speak: true })}
+                      className="mt-2.5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 text-[0.95rem] font-semibold text-call-fg transition-colors hover:border-halo/60 active:scale-[0.98]"
+                    >
+                      <Icon name="mic" size={17} className="text-halo" /> Speak to Orma yourself
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -259,8 +294,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               </p>
             )}
             <div className="mt-4">
-              <FollowUp onClick={() => void start("dose")} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
-              <FollowUp onClick={() => void start("previsit")} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
+              <FollowUp onClick={() => void start("dose", { speak: mode === "voice" })} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
+              <FollowUp onClick={() => void start("previsit", { speak: mode === "voice" })} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
             </div>
           </div>
         )}

@@ -6,7 +6,11 @@
  * lets the whole flow run on a machine with no API key.
  *
  *   DEMO (default)  speech is scripted; timings imitate a real call
+ *   VOICE (no key)  you speak; Chrome's own Malayalam recogniser listens
  *   LIVE  (key set) real microphone, Saarika for speech-to-text, Bulbul for speech
+ *
+ * A phone line is a fourth adapter of the same shape: say() becomes TTS played
+ * into the call, listen() becomes the caller's audio sent to speech-to-text.
  */
 
 export type Spoken = { ml?: string; en: string };
@@ -15,10 +19,16 @@ export type Spoken = { ml?: string; en: string };
 export type CallHooks = {
   onListening?: (on: boolean) => void;
   onProblem?: (message: string | null) => void;
+  /** VOICE only: words recognised so far in this turn. */
+  onInterim?: (text: string) => void;
+  /** VOICE only: an example answer for the question being asked. */
+  onHint?: (hint: Spoken | null) => void;
 };
 
+export type CallMode = "demo" | "voice" | "live";
+
 export type CallIO = {
-  mode: "demo" | "live";
+  mode: CallMode;
   /** Orma speaks. Resolves when she has finished. */
   say(line: Spoken): Promise<void>;
   /** Wait for the speaker. `key` identifies which question is being answered. */
@@ -247,6 +257,185 @@ export function createLiveIO(
       void context?.close();
       stream = null;
       context = null;
+    },
+  };
+}
+
+/* ── VOICE: the browser listens ─────────────────────────────────────────── */
+
+type Recognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  onsoundstart: (() => void) | null;
+  onsoundend: (() => void) | null;
+};
+
+function recognitionClass(): (new () => Recognition) | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/** Chrome (desktop and Android) recognises Malayalam. Safari and Firefox don't. */
+export const canSpeakInBrowser = () => recognitionClass() !== null;
+
+/**
+ * Speak to Orma with no API key. Chrome's built-in recogniser (ml-IN) does the
+ * speech-to-text; everything after that — extraction, the questions, the
+ * record — is the same code the phone call runs. Orma's side is subtitles at
+ * reading pace, as in the demo; desktop Chrome has no Malayalam voice.
+ */
+export function createBrowserIO(
+  onSubtitle: (line: Spoken | null) => void,
+  onHeard: (text: string) => void,
+  hintFor: (key: string, attempt: number) => Spoken | null,
+  hooks: CallHooks = {},
+): CallIO {
+  const Rec = recognitionClass();
+  let level = 0;
+  let cancelled = false;
+  let active: Recognition | null = null;
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const startEnvelope = () => {
+    const started = Date.now();
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      const t = (Date.now() - started) / 1000;
+      level = Math.max(0, Math.min(1, (0.5 + 0.5 * Math.sin(t * 9.2)) * (0.55 + 0.45 * Math.sin(t * 1.3)) * 0.85));
+    }, 60);
+  };
+  const stopEnvelope = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+    level = 0;
+  };
+
+  function recognise(): Promise<string> {
+    return new Promise((resolve) => {
+      if (!Rec) {
+        hooks.onProblem?.("Speaking needs Chrome — this browser has no Malayalam speech recognition.");
+        resolve("");
+        return;
+      }
+      const rec = new Rec();
+      active = rec;
+      rec.lang = "ml-IN";
+      rec.continuous = true; // one long sentence about four medicines has pauses in it
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      let finals = "";
+      let interim = "";
+      let quiet: ReturnType<typeof setTimeout> | null = null;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (quiet) clearTimeout(quiet);
+        clearTimeout(hard);
+        try {
+          rec.stop();
+        } catch {
+          /* already stopped */
+        }
+        active = null;
+        resolve(`${finals} ${interim}`.replace(/\s+/g, " ").trim());
+      };
+      // Her turn ends after a pause, as on the phone. Longer before she has said
+      // anything, so a slow start isn't cut off.
+      const armQuiet = (ms: number) => {
+        if (quiet) clearTimeout(quiet);
+        quiet = setTimeout(finish, ms);
+      };
+      const hard = setTimeout(finish, 45000);
+      armQuiet(9000);
+
+      rec.onresult = (e) => {
+        interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i += 1) {
+          const r = e.results[i];
+          if (r.isFinal) finals += ` ${r[0].transcript}`;
+          else interim += ` ${r[0].transcript}`;
+        }
+        hooks.onInterim?.(`${finals} ${interim}`.trim());
+        armQuiet(2500);
+      };
+      rec.onsoundstart = startEnvelope;
+      rec.onsoundend = stopEnvelope;
+      rec.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          hooks.onProblem?.(
+            "Microphone is blocked. Allow it for this site (the icon left of the address bar), then call again.",
+          );
+        } else if (e.error === "network") {
+          hooks.onProblem?.("Chrome's speech recognition needs the internet. Check the connection and call again.");
+        } else if (e.error === "language-not-supported") {
+          hooks.onProblem?.("This browser can't recognise Malayalam. Use Chrome on a computer or Android phone.");
+        }
+        // "no-speech" and "aborted" just end the turn; Orma asks again.
+        finish();
+      };
+      // Chrome ends a session on its own now and then; keep listening until the pause.
+      rec.onend = () => {
+        if (done || cancelled) return finish();
+        try {
+          rec.start();
+        } catch {
+          finish();
+        }
+      };
+      try {
+        rec.start();
+      } catch {
+        finish();
+      }
+    });
+  }
+
+  return {
+    mode: "voice",
+    async say(line) {
+      if (cancelled) return;
+      onSubtitle(line);
+      startEnvelope();
+      await wait(speakingTime(line));
+      stopEnvelope();
+    },
+    async listen(key, attempt) {
+      if (cancelled) return "";
+      onSubtitle(null);
+      hooks.onHint?.(hintFor(key, attempt));
+      hooks.onInterim?.("");
+      hooks.onListening?.(true);
+      const text = await recognise();
+      stopEnvelope();
+      hooks.onListening?.(false);
+      hooks.onHint?.(null);
+      hooks.onInterim?.("");
+      if (cancelled) return "";
+      if (text) hooks.onProblem?.(null);
+      onHeard(text);
+      return text;
+    },
+    amplitude: () => level,
+    stop() {
+      cancelled = true;
+      stopEnvelope();
+      try {
+        active?.abort();
+      } catch {
+        /* nothing listening */
+      }
+      active = null;
     },
   };
 }
