@@ -193,13 +193,16 @@ function findNextVisit(tokens: string[]): string | null {
     if (unit && NEXT_UNITS.some((u) => unit.startsWith(u))) return `${tokens[i]} ${unit}`;
   }
 
-  // "രണ്ടാഴ്ച കഴിഞ്ഞ്", "ഒരു മാസം കഴിഞ്ഞ്" — after a span of time.
+  // "രണ്ടാഴ്ച കഴിഞ്ഞ്", "ഒരു മാസം കഴിഞ്ഞ്" — after a span of time. Also
+  // "ഒരു മാസം കൂടി കഴിഞ്ഞിട്ട്" (one more month), as a real user said it.
   for (let k = 0; k < tokens.length - 1; k += 1) {
-    if (!tokens[k + 1].startsWith(AFTER_MARKER)) continue;
+    const filler = tokens[k + 1] === "കൂടി" ? 1 : 0;
+    const after = tokens[k + 1 + filler];
+    if (!after || !after.startsWith(AFTER_MARKER)) continue;
     if (!SPAN_UNITS.some((u) => tokens[k].includes(u))) continue;
     const before = tokens[k - 1];
     const counted = before !== undefined && Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n));
-    return [counted ? before : null, tokens[k], tokens[k + 1]].filter(Boolean).join(" ");
+    return [counted ? before : null, ...tokens.slice(k, k + 2 + filler)].filter(Boolean).join(" ");
   }
   return null;
 }

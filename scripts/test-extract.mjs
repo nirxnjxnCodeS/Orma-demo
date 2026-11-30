@@ -81,6 +81,13 @@ const CASES = [
     tests: ["ഷുഗർ ടെസ്റ്റ്"],
     next: "രണ്ടാഴ്ച കഴിഞ്ഞ്",
   },
+  {
+    say: "ഇനി ഒരു മാസം കൂടി കഴിഞ്ഞിട്ട് ബ്ലഡ് ടെസ്റ്റ് എല്ലാം പറഞ്ഞിരിക്കുകയാണ്",
+    why: "a real user, 30 Nov: 'one more month', and a test in the same breath",
+    m: [],
+    tests: ["ബ്ലഡ് ടെസ്റ്റ്"],
+    next: "ഒരു മാസം കൂടി കഴിഞ്ഞിട്ട്",
+  },
 ];
 
 /** [answer, expected reading kind] */

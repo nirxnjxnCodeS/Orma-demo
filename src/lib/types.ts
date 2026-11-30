@@ -39,6 +39,11 @@ export type VisitRecord = {
   nextVisitConfirmation: Confirmation;
   /** Re-asks spent on the next-visit question. Two is the cap, as for a row. */
   nextVisitReasks: number;
+  /**
+   * What she said that Orma couldn't turn into a medicine, test or date — kept
+   * word for word, so nothing she said is thrown away.
+   */
+  notes?: string[];
   /** Dominant language of the utterance, excluding English clinical words. */
   dominantLanguage: "ml" | "en" | "other";
 };

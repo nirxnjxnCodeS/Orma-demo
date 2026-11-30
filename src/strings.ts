@@ -136,6 +136,13 @@ export const STRINGS = {
       en: "Should {name} be taken before food or after food?",
       roman: "{name} bhakshanathinu munpaano, atho bhakshanam kazhinjaano kazhikkendath?",
     },
+    // PENDING PRODUCT-OWNER CHECK. Asked when her first turn named no tablet we
+    // could recognise — found in testing with a real user, 30 Nov 2026.
+    whichTablets: {
+      ml: "ഡോക്ടർ ഏതൊക്കെ ഗുളിക കഴിക്കാനാണ് പറഞ്ഞത്?",
+      en: "Which tablets did the doctor tell you to take?",
+      roman: "Doctor ethokke gulika kazhikkaanaanu paranjath?",
+    },
     anythingElse: {
       ml: "ഡോക്ടർ വേറെ എന്തെങ്കിലും പറഞ്ഞോ?",
       en: "Did the doctor say anything else?",

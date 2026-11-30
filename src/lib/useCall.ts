@@ -162,12 +162,48 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         return draft;
       }
 
+      /** Fold a later answer into the draft; anything unrecognised is kept as a note. */
+      const merge = (said: string): boolean => {
+        const extra = extract(said);
+        const found = extra.medicines.length > 0 || extra.tests.length > 0 || Boolean(extra.nextVisitRaw);
+        if (!found) {
+          draft = { ...draft, notes: [...(draft.notes ?? []), said.trim()] };
+          setRecord(draft);
+          return false;
+        }
+        const offset = draft.medicines.length;
+        draft = {
+          ...draft,
+          medicines: [
+            ...draft.medicines,
+            ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` })),
+          ],
+          tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
+          ...(extra.nextVisitRaw && !draft.nextVisit
+            ? { nextVisitRaw: extra.nextVisitRaw, nextVisitConfirmation: "unconfirmed" as const, nextVisitReasks: 0 }
+            : {}),
+        };
+        setRecord(draft);
+        return true;
+      };
+
+      // Nothing recognised as a tablet (speech-to-text can hear ഗുളിക as കുളി).
+      // Keep her words, and ask for the tablets directly rather than reading
+      // back an empty list.
+      if (draft.medicines.length === 0) {
+        draft = { ...draft, notes: [transcript.trim()] };
+      }
       setRecord(draft);
       setSheetOpen(true);
       await wait(600);
 
       setPhase("CONFIRMING");
-      await io.say(STRINGS.confirm.opening);
+      for (let attempt = 0; attempt < 2 && draft.medicines.length === 0; attempt += 1) {
+        await io.say(STRINGS.confirm.whichTablets);
+        const answer = await io.listen("whichTablets", attempt);
+        if (answer.trim()) merge(answer);
+      }
+      if (draft.medicines.length > 0) await io.say(STRINGS.confirm.opening);
 
       /** Ask every open question: each row, its before/after food, the next visit. */
       const confirmAll = async () => {
@@ -200,6 +236,9 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
           const result = applyAnswer(draft, q, answer);
           draft = result.record;
+          // She may mention a test while answering about the next visit.
+          const tests = extract(answer).tests.filter((t) => !draft.tests.includes(t));
+          if (tests.length > 0) draft = { ...draft, tests: [...draft.tests, ...tests] };
           setRecord(draft);
 
           if (result.outcome === "reask") {
@@ -227,29 +266,13 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const more = await io.listen("anythingElse", round);
         if (saysNothingMore(more)) break;
 
-        const extra = extract(more);
-        const found =
-          extra.medicines.length > 0 || extra.tests.length > 0 || Boolean(extra.nextVisitRaw);
-        if (!found) {
+        // Silence is "didn't catch". Words that aren't a medicine — "diet and
+        // exercise" — were heard: keep them as a note and move on.
+        if (!more.trim()) {
           await io.say(STRINGS.confirm.didntCatch);
           continue;
         }
-
-        // Add what's new; renumber so ids stay unique.
-        const offset = draft.medicines.length;
-        draft = {
-          ...draft,
-          medicines: [
-            ...draft.medicines,
-            ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` })),
-          ],
-          tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
-          ...(extra.nextVisitRaw && !draft.nextVisit
-            ? { nextVisitRaw: extra.nextVisitRaw, nextVisitConfirmation: "unconfirmed" as const, nextVisitReasks: 0 }
-            : {}),
-        };
-        setRecord(draft);
-        await confirmAll();
+        if (merge(more)) await confirmAll();
       }
 
       await io.say(STRINGS.confirm.closing);

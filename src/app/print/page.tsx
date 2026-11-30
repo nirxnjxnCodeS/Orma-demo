@@ -158,6 +158,20 @@ export default function PrintPage() {
               </div>
             </section>
 
+            {(latest.record.notes ?? []).length > 0 && (
+              <section className="mt-8 border-t border-rule pt-5">
+                <p className="text-[0.85rem] text-ink-2">Also said, in her words</p>
+                <ul className="mt-1 space-y-2">
+                  {(latest.record.notes ?? []).map((n, i) => (
+                    <li key={i}>
+                      <p lang="ml">{n}</p>
+                      <p className="text-[0.9rem] text-ink-2 italic"><En text={n} /></p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <p className="mt-10 border-t border-ink pt-4 text-[0.85rem] leading-relaxed text-ink-2">
               This is what the patient remembered the doctor saying, confirmed back to her by voice on a phone call
               after the visit. Names are in her own words and are never matched to a drug. It is not a prescription —

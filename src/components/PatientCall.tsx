@@ -49,6 +49,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   const live = !idle;
   const haloMode = idle ? "idle" : phase === "RINGING" ? "ringing" : "live";
   const hasRecord = record.medicines.length > 0;
+  const notes = record.notes ?? [];
   const confirmedCount = record.medicines.filter((m) => m.confirmation === "confirmed").length;
 
   // D shows the state machine (presenter aid).
@@ -226,7 +227,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
           In {patient.name}&apos;s own words — never turned into a drug name.
         </p>
 
-        {!hasRecord ? (
+        {!hasRecord && notes.length === 0 ? (
           <div className="mt-10 border-t border-rule pt-10">
             <p className="font-serif text-[1.6rem] text-ink-3 italic">Nothing written down yet.</p>
             <p className="mt-2 max-w-[40ch] text-ink-2">
@@ -275,6 +276,22 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                 note={finished && record.nextVisitConfirmation !== "confirmed" ? "Not confirmed yet" : undefined}
               />
             </div>
+
+            {notes.length > 0 && (
+              <div className="animate-rise mt-8 border-t border-rule pt-5">
+                <p className="text-[0.9rem] text-ink-2">
+                  Also said — no tablet Orma could name, so kept word for word
+                </p>
+                <ul className="mt-2 space-y-3">
+                  {notes.map((n, i) => (
+                    <li key={i}>
+                      <p lang="ml" className="text-[1.05rem] leading-relaxed text-ink">{n}</p>
+                      <p className="font-serif text-[1rem] text-ink-2 italic"><En text={n} /></p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </>
         )}
 
