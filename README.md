@@ -25,14 +25,19 @@ scripted demo — the same state machine, the same screen, the same extraction,
 with the audio scripted instead of recorded. Everything you see is the product
 running, not a mock-up.
 
-To run it against a real microphone and real Malayalam speech, add a Sarvam key:
+**To speak to it yourself, still with no key:** open it in Chrome and press
+**Speak to Orma yourself**. Chrome's own Malayalam recognition listens; the
+extraction, the questions and the record are the same code. While Orma waits,
+the screen shows the words as they are recognised and an example of what to say.
+
+To run it with Sarvam's speech models, for both her voice and Orma's, add a key:
 
 ```bash
 cp .env.example .env     # then fill in SARVAM_API_KEY
 docker compose up --build
 ```
 
-Without Docker: `npm install && npm run dev`.
+Without Docker: `npm install && npm run dev`. Extractor tests: `npm test`.
 
 ---
 
@@ -64,6 +69,29 @@ keeps her Malayalam exactly, and "വെള്ള ഗുളിക" is subtitled 
 a drug name.
 
 `D` shows the state machine (presenter aid).
+
+## One call, three ways to carry the audio — and the phone line is the fourth
+
+Everything that makes Orma Orma — extraction, the questions, the record, the
+reminders — is written against one small interface, `CallIO` in `src/lib/io.ts`:
+
+```ts
+say(line)            // Orma speaks; resolves when she has finished
+listen(key, attempt) // wait for the patient; resolves with what she said
+```
+
+| Adapter | `say` | `listen` | Needs |
+|---|---|---|---|
+| **Demo** (default) | subtitles at reading pace | scripted answers | nothing |
+| **Voice** | subtitles at reading pace | Chrome, `ml-IN` | Chrome |
+| **Live** | Sarvam Bulbul v3 | Sarvam Saarika v2.5 | `SARVAM_API_KEY` |
+| **Phone** (next) | Bulbul audio played into the call | caller audio streamed to Saarika | a telephony provider |
+
+The phone adapter is the same two functions over a call's audio stream:
+Exotel (Indian numbers, including toll-free) streams call audio over a
+WebSocket, and Sarvam documents that exact pairing. Nothing above the
+interface changes, which is why the prototype runs
+in a browser without being a different product: swap the adapter, keep the call.
 
 ## Two views
 
@@ -107,7 +135,7 @@ src/
     extract.ts            utterance → draft record (deterministic, offline)
     conversation.ts       which question to ask, and what an answer does
     useCall.ts            the call, phase by phase
-    io.ts                 demo vs live speech, behind one interface
+    io.ts                 demo / voice / live speech, behind one interface (CallIO)
     english.ts            Malayalam → English subtitles (dictionary + Sarvam, cached)
     history.ts            saved calls and patient profile (localStorage)
     types.ts  machine.ts  demoScript.ts
@@ -128,6 +156,7 @@ src/
 | Speech-to-text | Sarvam **Saarika v2.5**, `language_code: ml-IN` | Saarika, not Saaras — Saaras translates to English and would destroy the verbatim record. Language is pinned rather than auto-detected, because detection drifts to English on clinical-noun-heavy speech. |
 | Text-to-speech | Sarvam **Bulbul v3**, `pace 0.85` | Not v4-flash. v4-flash is the newer recommended model and has **no Malayalam** — it fails quietly. |
 | Translation | Sarvam **Translate** (`sarvam-translate:v1`), ml-IN → en-IN | Display only. Subtitles under her words; the record is never rewritten. |
+| Speech-to-text, keyless | Chrome Web Speech API, `ml-IN` | Only for **Speak to Orma yourself** when no key is set. Chrome sends the audio to Google; it works in Chrome, Edge and Android, not Safari or Firefox. |
 | Extraction | None | Deterministic. Runs offline, costs nothing, cannot hallucinate a drug name. |
 
 Both speech models sit behind one `SpeechProvider` interface, so moving to
@@ -141,7 +170,8 @@ Google Cloud `ml-IN` is a config change.
 - Orma gives no medical advice, interpretation or dosage suggestion. Every
   output is phrased as "you told me the doctor said".
 - The browser prototype simulates a phone call. The real product is a toll-free
-  call on a keypad phone, which needs telephony this prototype does not include.
+  call on a keypad phone, which needs telephony this prototype does not include —
+  it is one more `CallIO` adapter (see above), not a rewrite.
 - Only Malayalam is wired up. Another language shows the record and says so
   aloud rather than going silent.
 - **History is stored in the browser**, on one device. The real product keeps it
