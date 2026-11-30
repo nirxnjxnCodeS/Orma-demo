@@ -1,5 +1,5 @@
-import { Orma } from "@/components/Orma";
+import { AppShell } from "@/components/AppShell";
 
 export default function Page() {
-  return <Orma />;
+  return <AppShell />;
 }

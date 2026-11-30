@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, type Question } from "./conversation";
+import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
 import { DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createDemoIO, createLiveIO, type CallIO, type Spoken } from "./io";
 import { extract } from "./extract";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
+import { saveCall, type CallKind, type Line } from "./history";
 
-export type CallKind = "visit" | "dose" | "previsit";
+export type { CallKind };
 
 export type CallView = {
   phase: Phase;
@@ -23,6 +24,12 @@ export type CallView = {
   sheetOpen: boolean;
   mode: "demo" | "live";
   familyNotified: boolean;
+  /** The conversation so far: what Orma said and what she answered. */
+  lines: Line[];
+  /** Orma is waiting for her to speak. */
+  listening: boolean;
+  /** Something the person running the demo needs to fix (mic blocked, STT failed). */
+  problem: string | null;
 };
 
 const RING_MS = 1500;
@@ -41,6 +48,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   const [mode, setMode] = useState<"demo" | "live">("demo");
   const [familyNotified, setFamilyNotified] = useState(false);
 
+  const [lines, setLines] = useState<Line[]>([]);
+  const [listening, setListening] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const linesRef = useRef<Line[]>([]);
+  const endedEarlyRef = useRef(false);
+  const pushLine = useCallback((line: Line) => {
+    linesRef.current = [...linesRef.current, line];
+    setLines(linesRef.current);
+  }, []);
+
   const ioRef = useRef<CallIO | null>(null);
   const frameRef = useRef<number | null>(null);
 
@@ -49,6 +66,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     const tick = () => {
       const level = ioRef.current?.amplitude() ?? 0;
       haloRef.current?.style.setProperty("--amp", level.toFixed(3));
+      // Also on the root, for the "speak now" level bar.
+      document.documentElement.style.setProperty("--mic", level.toFixed(3));
       frameRef.current = requestAnimationFrame(tick);
     };
     frameRef.current = requestAnimationFrame(tick);
@@ -63,9 +82,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
   const makeIO = useCallback(
     (live: boolean, current: () => VisitRecord): CallIO => {
-      const onSubtitle = (line: Spoken | null) => setSubtitle(line);
-      const onHeard = (text: string) => setHeard(text);
-      if (live) return createLiveIO(onSubtitle, onHeard);
+      const onSubtitle = (line: Spoken | null) => {
+        setSubtitle(line);
+        if (line) pushLine({ who: "orma", ml: line.ml, en: line.en, at: Date.now() });
+      };
+      const onHeard = (text: string) => {
+        setHeard(text);
+        if (text.trim()) pushLine({ who: "patient", ml: text, at: Date.now() });
+      };
+      const hooks = { onListening: setListening, onProblem: setProblem };
+      if (live) return createLiveIO(onSubtitle, onHeard, hooks);
       return createDemoIO(onSubtitle, onHeard, (key, attempt) => {
         if (key === "utterance") return STRINGS.demo.seedTranscript.ml;
         if (key.startsWith("dose")) {
@@ -73,20 +99,26 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         }
         void current;
         return demoAnswer(key, attempt);
-      });
+      }, hooks);
     },
-    [],
+    [pushLine],
   );
 
   const runVisit = useCallback(
-    async (io: CallIO) => {
+    async (io: CallIO): Promise<VisitRecord> => {
       setPhase("LISTENING");
       await io.say(STRINGS.call.prompt);
 
-      const transcript = await io.listen("utterance", 0);
-      if (!transcript) {
+      let transcript = await io.listen("utterance", 0);
+      // Heard nothing: ask once more instead of hanging up on her.
+      if (!transcript.trim()) {
+        await io.say(STRINGS.confirm.didntCatch);
+        transcript = await io.listen("utterance", 1);
+      }
+      if (!transcript.trim()) {
+        await io.say(STRINGS.confirm.goodbye);
         setPhase("ENDED");
-        return;
+        return emptyRecord;
       }
 
       setPhase("PROCESSING");
@@ -101,7 +133,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         setSheetOpen(true);
         await io.say({ en: STRINGS.unsupportedLanguage.en });
         setPhase("SUMMARY");
-        return;
+        return draft;
       }
 
       setRecord(draft);
@@ -111,72 +143,115 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setPhase("CONFIRMING");
       await io.say(STRINGS.confirm.opening);
 
-      // One row is "asking" at a time; two re-asks then it stays unconfirmed.
-      let guard = 0;
-      for (;;) {
-        guard += 1;
-        if (guard > 40) break;
+      /** Ask every open question: each row, its before/after food, the next visit. */
+      const confirmAll = async () => {
+        // One row is "asking" at a time; two re-asks then it stays unconfirmed.
+        for (let guard = 0; guard < 60; guard += 1) {
+          const q = nextQuestion(draft);
+          if (!q) break;
 
-        const q = nextQuestion(draft);
-        if (!q) break;
+          const key =
+            q.kind === "nextVisit" ? "nextVisit" : q.kind === "food" ? `food-${q.medicineId}` : q.medicineId;
+          const target =
+            q.kind !== "nextVisit" ? draft.medicines.find((m) => m.id === q.medicineId) : null;
+          const attempt =
+            q.kind === "food" ? (target?.foodReasks ?? 0) : q.kind === "medicine" ? (target?.reasks ?? 0) : draft.nextVisitReasks;
 
-        const key = q.kind === "nextVisit" ? "nextVisit" : q.medicineId;
-        const target =
-          q.kind === "medicine" ? draft.medicines.find((m) => m.id === q.medicineId) : null;
-        const attempt = target?.reasks ?? 0;
+          setQuestion(q);
+          setAskingId(q.kind !== "nextVisit" ? q.medicineId : null);
+          if (q.kind === "medicine") {
+            draft = {
+              ...draft,
+              medicines: draft.medicines.map((m) =>
+                m.id === q.medicineId ? { ...m, confirmation: "asking" as const } : m,
+              ),
+            };
+            setRecord(draft);
+          }
 
-        setQuestion(q);
-        setAskingId(q.kind === "medicine" ? q.medicineId : null);
-        if (q.kind === "medicine") {
-          draft = {
-            ...draft,
-            medicines: draft.medicines.map((m) =>
-              m.id === q.medicineId ? { ...m, confirmation: "asking" as const } : m,
-            ),
-          };
+          await io.say({ ml: q.ml, en: q.en });
+          const answer = await io.listen(key, attempt);
+
+          const result = applyAnswer(draft, q, answer);
+          draft = result.record;
           setRecord(draft);
+
+          if (result.outcome === "reask") {
+            await io.say(STRINGS.confirm.didntCatch);
+          } else if (result.outcome === "gaveup" && q.kind === "medicine") {
+            // Left visibly unconfirmed rather than guessing a number.
+            draft = {
+              ...draft,
+              medicines: draft.medicines.map((m) =>
+                m.id === q.medicineId ? { ...m, confirmation: "unconfirmed" as const } : m,
+              ),
+            };
+            setRecord(draft);
+          }
         }
+        setAskingId(null);
+        setQuestion(null);
+      };
 
-        await io.say({ ml: q.ml, en: q.en });
-        const answer = await io.listen(key, attempt);
+      await confirmAll();
 
-        const result = applyAnswer(draft, q, answer);
-        draft = result.record;
-        setRecord(draft);
+      // "Did the doctor say anything else?" — up to two rounds.
+      for (let round = 0; round < 2; round += 1) {
+        await io.say(STRINGS.confirm.anythingElse);
+        const more = await io.listen("anythingElse", round);
+        if (saysNothingMore(more)) break;
 
-        if (result.outcome === "reask") {
+        const extra = extract(more);
+        const found =
+          extra.medicines.length > 0 || extra.tests.length > 0 || Boolean(extra.nextVisitRaw);
+        if (!found) {
           await io.say(STRINGS.confirm.didntCatch);
-        } else if (result.outcome === "gaveup") {
-          // Left visibly unconfirmed rather than guessing a number.
-          draft = {
-            ...draft,
-            medicines: draft.medicines.map((m) =>
-              m.id === (q.kind === "medicine" ? q.medicineId : "")
-                ? { ...m, confirmation: "unconfirmed" as const }
-                : m,
-            ),
-          };
-          setRecord(draft);
+          continue;
         }
+
+        // Add what's new; renumber so ids stay unique.
+        const offset = draft.medicines.length;
+        draft = {
+          ...draft,
+          medicines: [
+            ...draft.medicines,
+            ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` })),
+          ],
+          tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
+          ...(extra.nextVisitRaw && !draft.nextVisit
+            ? { nextVisitRaw: extra.nextVisitRaw, nextVisitConfirmation: "unconfirmed" as const, nextVisitReasks: 0 }
+            : {}),
+        };
+        setRecord(draft);
+        await confirmAll();
       }
 
-      setAskingId(null);
-      setQuestion(null);
       await io.say(STRINGS.confirm.closing);
+      if (draft.medicines.some((m) => m.status !== "stopped")) {
+        await io.say(STRINGS.confirm.reminderPromise);
+      }
+      await io.say(STRINGS.confirm.goodbye);
       setPhase("SUMMARY");
+      return draft;
     },
     [],
   );
 
   const runDoseCall = useCallback(
-    async (io: CallIO, current: VisitRecord) => {
+    async (io: CallIO, current: VisitRecord): Promise<{ record: VisitRecord; notified: boolean }> => {
       const target =
         current.medicines.find((m) => m.status !== "stopped" && m.confirmation === "confirmed") ??
         current.medicines.find((m) => m.status !== "stopped");
       if (!target) {
         setPhase("ENDED");
-        return;
+        return { record: current, notified: false };
       }
+      const mark = (outcome: "taken" | "missed"): VisitRecord => ({
+        ...current,
+        medicines: current.medicines.map((m) =>
+          m.id === target.id ? { ...m, doseOutcome: outcome } : m,
+        ),
+      });
 
       setPhase("CONFIRMING");
       let laters = 0;
@@ -187,29 +262,24 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         });
         const answer = await io.listen(`dose-${target.id}`, attempt);
         if (answer.includes(STRINGS.doseCall.taken.ml)) {
-          setRecord((r) => ({
-            ...r,
-            medicines: r.medicines.map((m) =>
-              m.id === target.id ? { ...m, doseOutcome: "taken" as const } : m,
-            ),
-          }));
+          const next = mark("taken");
+          setRecord(next);
           setPhase("SUMMARY");
-          return;
+          return { record: next, notified: false };
         }
         laters += 1;
       }
 
       // Two "later" answers, or none at all: the dose is missed and family told.
       if (laters >= 2) {
-        setRecord((r) => ({
-          ...r,
-          medicines: r.medicines.map((m) =>
-            m.id === target.id ? { ...m, doseOutcome: "missed" as const } : m,
-          ),
-        }));
+        const next = mark("missed");
+        setRecord(next);
         setFamilyNotified(true);
+        setPhase("SUMMARY");
+        return { record: next, notified: true };
       }
       setPhase("SUMMARY");
+      return { record: current, notified: false };
     },
     [],
   );
@@ -247,6 +317,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         });
       }
       setPhase("SUMMARY");
+      return current;
     },
     [],
   );
@@ -261,6 +332,11 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setHeard(null);
       setQuestion(null);
       setAskingId(null);
+      linesRef.current = [];
+      setLines([]);
+      setProblem(null);
+      setListening(false);
+      endedEarlyRef.current = false;
       if (nextKind === "visit") {
         setRecord(emptyRecord);
         setSheetOpen(false);
@@ -287,25 +363,55 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setConnectedAt(null);
       setSubtitle(STRINGS.call.incoming);
       await wait(RING_MS);
-      setConnectedAt(Date.now());
+      const startedAt = Date.now();
+      setConnectedAt(startedAt);
       setSubtitle(null);
 
-      if (nextKind === "visit") await runVisit(io);
-      else if (nextKind === "dose") await runDoseCall(io, record);
-      else await runPreVisitCall(io, record);
+      let finalRecord: VisitRecord = record;
+      let notified = false;
+      if (nextKind === "visit") finalRecord = await runVisit(io);
+      else if (nextKind === "dose") {
+        const out = await runDoseCall(io, record);
+        finalRecord = out.record;
+        notified = out.notified;
+      } else finalRecord = await runPreVisitCall(io, record);
+
+      // Every call leaves a log behind for the family dashboard.
+      if (linesRef.current.length > 0) {
+        saveCall({
+          id: `${startedAt}-${nextKind}`,
+          kind: nextKind,
+          startedAt,
+          endedAt: Date.now(),
+          lines: linesRef.current,
+          record: finalRecord,
+          familyNotified: notified,
+          mode: live ? "live" : "demo",
+          endedEarly: endedEarlyRef.current,
+        });
+      }
     },
     [makeIO, pumpAmplitude, record, runVisit, runDoseCall, runPreVisitCall],
   );
 
   const hangUp = useCallback(() => {
+    endedEarlyRef.current = true;
     ioRef.current?.stop();
     if (frameRef.current) cancelAnimationFrame(frameRef.current);
     haloRef.current?.style.setProperty("--amp", "0");
     setPhase("ENDED");
     setSubtitle(null);
+    setListening(false);
     setAskingId(null);
     setQuestion(null);
   }, [haloRef]);
+
+  /** After a page refresh: bring back the last visit so follow-up calls still work. */
+  const restore = useCallback((saved: VisitRecord) => {
+    setRecord(saved);
+    setSheetOpen(true);
+    setPhase("ENDED");
+  }, []);
 
   const view: CallView = {
     phase,
@@ -319,7 +425,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     sheetOpen,
     mode,
     familyNotified,
+    lines,
+    listening,
+    problem,
   };
 
-  return { view, start, hangUp };
+  return { view, start, hangUp, restore };
 }

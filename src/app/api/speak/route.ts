@@ -35,6 +35,9 @@ export async function POST(request: Request) {
         target_language_code: "ml-IN",
         // bulbul:v4-flash has no Malayalam and fails quietly. Stay on v3.
         model: "bulbul:v3",
+        // Female voice. Bulbul v3's default ("shubh") is male. Any v3 female
+        // speaker works here (lowercase): ishita, priya, kavitha, shreya, neha…
+        speaker: process.env.SARVAM_SPEAKER || "ishita",
         output_audio_codec: "mp3",
         pace: 0.85,
       }),

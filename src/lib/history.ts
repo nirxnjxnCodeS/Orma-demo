@@ -1,0 +1,95 @@
+/**
+ * Call history, kept in the browser (localStorage).
+ *
+ * Demo-grade storage: it lives on this one browser. The real product would
+ * keep it on a server, linked to the patient's phone number, so family members
+ * on other devices can see it.
+ */
+
+import type { VisitRecord } from "./types";
+
+export type CallKind = "visit" | "dose" | "previsit";
+
+export type Line = {
+  who: "orma" | "patient";
+  /** Malayalam as spoken. */
+  ml?: string;
+  /** English when the line was written with one (Orma's fixed copy). */
+  en?: string;
+  at: number;
+};
+
+export type CallLog = {
+  id: string;
+  kind: CallKind;
+  startedAt: number;
+  endedAt: number;
+  lines: Line[];
+  record: VisitRecord;
+  familyNotified: boolean;
+  mode: "demo" | "live";
+  endedEarly: boolean;
+};
+
+export type Patient = {
+  name: string;
+  age: string;
+  place: string;
+  /** What this family member calls them: Amma, Achchan, Ammachi… */
+  callsThem: string;
+  /** Who is signed in to the dashboard. */
+  viewer: string;
+};
+
+export const DEFAULT_PATIENT: Patient = {
+  name: "Saraswathi",
+  age: "72",
+  place: "Thrissur",
+  callsThem: "Amma",
+  viewer: "Daughter",
+};
+
+const CALLS_KEY = "orma.calls.v1";
+const PATIENT_KEY = "orma.patient.v1";
+const EVENT = "orma:history";
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: history is a convenience, the call still works */
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export const loadCalls = (): CallLog[] => read<CallLog[]>(CALLS_KEY, []);
+export const saveCall = (log: CallLog) => write(CALLS_KEY, [...loadCalls(), log]);
+export const clearCalls = () => write(CALLS_KEY, []);
+
+export const loadPatient = (): Patient => ({ ...DEFAULT_PATIENT, ...read<Partial<Patient>>(PATIENT_KEY, {}) });
+export const savePatient = (p: Patient) => write(PATIENT_KEY, p);
+
+/** Subscribe to history/patient changes (same tab and other tabs). */
+export function onHistoryChange(fn: () => void): () => void {
+  window.addEventListener(EVENT, fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    window.removeEventListener(EVENT, fn);
+    window.removeEventListener("storage", fn);
+  };
+}
+
+/** The latest visit record, so follow-up calls still work after a page refresh. */
+export function latestRecord(calls: CallLog[]): VisitRecord | null {
+  const last = [...calls].reverse().find((c) => c.record.medicines.length > 0);
+  return last?.record ?? null;
+}

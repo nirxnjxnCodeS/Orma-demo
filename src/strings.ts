@@ -113,6 +113,27 @@ export const STRINGS = {
       en: "I didn't catch that — could you say it again?",
       roman: "Kettilla, onnukoodi parayaamo?",
     },
+    // Approved by the product owner, 30 Nov 2026.
+    beforeOrAfterFood: {
+      ml: "{name} ഭക്ഷണത്തിനു മുൻപാണോ, അതോ ഭക്ഷണം കഴിഞ്ഞാണോ കഴിക്കേണ്ടത്?",
+      en: "Should {name} be taken before food or after food?",
+      roman: "{name} bhakshanathinu munpaano, atho bhakshanam kazhinjaano kazhikkendath?",
+    },
+    anythingElse: {
+      ml: "ഡോക്ടർ വേറെ എന്തെങ്കിലും പറഞ്ഞോ?",
+      en: "Did the doctor say anything else?",
+      roman: "Doctor vere enthenkilum paranjo?",
+    },
+    reminderPromise: {
+      ml: "ഗുളിക കഴിക്കാൻ സമയമാകുമ്പോൾ ഞാൻ വിളിച്ച് ഓർമ്മിപ്പിക്കാം.",
+      en: "I'll call to remind you when it's time to take your tablets.",
+      roman: "Gulika kazhikkaan samayamaakumpol njaan vilichu ormmippikkaam.",
+    },
+    goodbye: {
+      ml: "ശരി, ശ്രദ്ധിക്കണേ. പിന്നെ വിളിക്കാം.",
+      en: "Okay, take care. I'll call you later.",
+      roman: "Shari, shraddhikkane. Pinne vilikkaam.",
+    },
     closing: {
       ml: "ശരി, എഴുതിവെച്ചു. അടുത്ത തവണ ഡോക്ടറെ കാണുമ്പോൾ ഇത് കാണിക്കാം.",
       en: "Right, I've written it down. You can show this when you next see the doctor.",

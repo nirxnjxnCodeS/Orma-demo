@@ -19,6 +19,10 @@ import {
   NEXT_MARKER,
   NUMBER_WORDS,
   TIMES_MARKER,
+  FOOD_AFTER,
+  FOOD_BEFORE,
+  NOTHING_MORE,
+  normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
 
@@ -27,7 +31,37 @@ export const MAX_REASKS = 2;
 
 export type Question =
   | { kind: "medicine"; medicineId: string; ml: string; en: string }
+  | { kind: "food"; medicineId: string; ml: string; en: string }
   | { kind: "nextVisit"; ml: string; en: string };
+
+export function foodQuestion(medicine: Medicine): Question {
+  return {
+    kind: "food",
+    medicineId: medicine.id,
+    ml: fill(STRINGS.confirm.beforeOrAfterFood.ml, { name: medicine.spokenName }),
+    en: fill(STRINGS.confirm.beforeOrAfterFood.en, { name: medicine.spokenName }),
+  };
+}
+
+/** A medicine she still takes, whose before/after-food hasn't been settled. */
+const needsFood = (m: Medicine) =>
+  m.status !== "stopped" && m.foodConfirmation !== "confirmed" && (m.foodReasks ?? 0) < MAX_REASKS;
+
+/** "ഇല്ല", "അത്രേയുള്ളൂ"… or silence: nothing more to add. */
+export function saysNothingMore(answer: string): boolean {
+  const text = normalizeMl(answer.trim());
+  if (!text) return true;
+  return NOTHING_MORE.some((w) => text.includes(w));
+}
+
+/** Reads a before/after-food answer. Both or neither → unclear. */
+export function readFood(answer: string): "before" | "after" | null {
+  const text = normalizeMl(answer.trim());
+  const before = FOOD_BEFORE.some((s) => text.includes(s));
+  const after = FOOD_AFTER.some((s) => text.includes(s));
+  if (before === after) return null;
+  return before ? "before" : "after";
+}
 
 function fill(template: string, slots: Record<string, string>): string {
   return Object.entries(slots).reduce(
@@ -93,12 +127,17 @@ export const nextVisitQuestion: Question = {
   en: STRINGS.confirm.nextVisit.en,
 };
 
-/** The next thing to ask about, or null when the call can end. */
+/**
+ * The next thing to ask about, or null when the call can end.
+ * Medicine by medicine: its main question, then before/after food.
+ */
 export function nextQuestion(record: VisitRecord): Question | null {
-  const pending = record.medicines.find(
-    (m) => m.confirmation === "unconfirmed" && m.reasks < MAX_REASKS,
-  );
-  if (pending) return questionFor(pending);
+  for (const m of record.medicines) {
+    if (m.confirmation === "unconfirmed" && m.reasks < MAX_REASKS) return questionFor(m);
+    // Food only once the row itself is settled (it may turn out to be stopped).
+    const settled = m.confirmation === "confirmed" || m.reasks >= MAX_REASKS;
+    if (settled && needsFood(m)) return foodQuestion(m);
+  }
   if (record.nextVisitConfirmation === "unconfirmed" && record.nextVisitReasks < MAX_REASKS) {
     return nextVisitQuestion;
   }
@@ -112,7 +151,7 @@ type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "date" | 
  * "unclear" — a guessed number is worse than an unconfirmed row.
  */
 export function readAnswer(answer: string): Reading {
-  const text = answer.trim();
+  const text = normalizeMl(answer.trim());
   if (!text) return { kind: "unclear", value: null };
 
   const tokens = text.split(/\s+/).filter(Boolean);
@@ -171,6 +210,23 @@ export function applyAnswer(
   question: Question,
   answer: string,
 ): ApplyResult {
+  if (question.kind === "food") {
+    const kind = readFood(answer);
+    const medicines = record.medicines.map((m) => {
+      if (m.id !== question.medicineId) return m;
+      if (!kind) return { ...m, foodReasks: (m.foodReasks ?? 0) + 1 };
+      // Her words, verbatim; the kind is only for the English label.
+      return { ...m, food: answer.trim(), foodKind: kind, foodConfirmation: "confirmed" as const };
+    });
+    const target = medicines.find((m) => m.id === question.medicineId);
+    const outcome = kind
+      ? ("confirmed" as const)
+      : (target?.foodReasks ?? 0) >= MAX_REASKS
+        ? ("gaveup" as const)
+        : ("reask" as const);
+    return { record: { ...record, medicines }, outcome };
+  }
+
   const reading = readAnswer(answer);
 
   if (question.kind === "nextVisit") {

@@ -22,6 +22,12 @@ export const DEMO_ANSWERS: Record<string, string[]> = {
   // Stopped, not merely changed.
   m4: [STRINGS.status.stopped.ml],
   nextVisit: ["അടുത്ത മാസം"],
+  // Before or after food — approved strings only.
+  "food-m1": [STRINGS.record.afterFood.ml],
+  "food-m2": [STRINGS.record.beforeFood.ml],
+  "food-m3": [STRINGS.record.afterFood.ml],
+  // "Anything else?" — "that's all".
+  anythingElse: [STRINGS.heard.endTurn.ml],
 };
 
 /** She answers "later" twice, so the dose is marked missed and family told. */

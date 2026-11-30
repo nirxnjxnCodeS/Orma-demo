@@ -41,9 +41,8 @@ export function Orma() {
         <div
           className="mx-auto flex w-full max-w-xl shrink-0 items-center gap-4 px-5"
           style={{
-            height: "var(--spacing-callbar)",
+            height: "calc(var(--spacing-callbar) + env(safe-area-inset-top))",
             paddingTop: "env(safe-area-inset-top)",
-            boxSizing: "content-box",
           }}
         >
           <div className="relative size-10 shrink-0">
