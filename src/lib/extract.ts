@@ -23,7 +23,11 @@ import {
   TEST_MARKERS,
   TIMES_MARKER,
   TIME_OF_DAY,
+  AFTER_MARKER,
+  SPAN_UNITS,
   dominantLanguage,
+  isCount,
+  isHalf,
   normalizeMl,
   tokenize,
 } from "./malayalam";
@@ -66,8 +70,9 @@ function medicineSegments(tokens: string[]): string[][] {
 }
 
 function findStatus(sentence: string): Medicine["status"] {
+  const text = sentence.toLowerCase();
   for (const { stem, status } of STATUS_STEMS) {
-    if (sentence.includes(stem)) return status;
+    if (text.includes(stem)) return status;
   }
   return "new";
 }
@@ -85,7 +90,7 @@ function findName(tokens: string[]): string | null {
     const modifier = i > 0 ? tokens[i - 1] : null;
     // A number in front of the head is a dose, not part of the name.
     const modifierIsNumber =
-      modifier !== null && (modifier in NUMBER_WORDS || modifier.startsWith(HALF));
+      modifier !== null && (modifier in NUMBER_WORDS || isHalf(modifier));
     return modifierIsNumber || modifier === null ? tokens[i] : `${modifier} ${tokens[i]}`;
   }
   return null;
@@ -116,8 +121,14 @@ function readDose(tokens: string[], name: string | null): DoseReading {
     if (nameTokens.has(token)) continue;
 
     // Half is always a dose.
-    if (token.startsWith(HALF)) {
-      dose = HALF;
+    if (isHalf(token)) {
+      dose = token === "അര" ? "അര" : HALF;
+      continue;
+    }
+
+    // "രണ്ടെണ്ണം" — a count, said as one word. Unambiguous.
+    if (isCount(token)) {
+      dose = token;
       continue;
     }
 
@@ -175,10 +186,21 @@ function findTest(tokens: string[]): string | null {
 }
 
 function findNextVisit(tokens: string[]): string | null {
+  // "അടുത്ത മാസം" — next month.
   const i = tokens.findIndex((t) => t.startsWith(NEXT_MARKER));
-  if (i === -1) return null;
-  const unit = tokens[i + 1];
-  if (unit && NEXT_UNITS.some((u) => unit.startsWith(u))) return `${tokens[i]} ${unit}`;
+  if (i !== -1) {
+    const unit = tokens[i + 1];
+    if (unit && NEXT_UNITS.some((u) => unit.startsWith(u))) return `${tokens[i]} ${unit}`;
+  }
+
+  // "രണ്ടാഴ്ച കഴിഞ്ഞ്", "ഒരു മാസം കഴിഞ്ഞ്" — after a span of time.
+  for (let k = 0; k < tokens.length - 1; k += 1) {
+    if (!tokens[k + 1].startsWith(AFTER_MARKER)) continue;
+    if (!SPAN_UNITS.some((u) => tokens[k].includes(u))) continue;
+    const before = tokens[k - 1];
+    const counted = before !== undefined && Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n));
+    return [counted ? before : null, tokens[k], tokens[k + 1]].filter(Boolean).join(" ");
+  }
   return null;
 }
 

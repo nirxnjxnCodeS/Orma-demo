@@ -13,8 +13,10 @@
 
 import { STRINGS } from "@/strings";
 import {
-  COUNT_MARKER,
-  HALF,
+  AFTER_MARKER,
+  SPAN_UNITS,
+  isCount,
+  isHalf,
   MEDICINE_HEADS,
   NEXT_MARKER,
   NUMBER_WORDS,
@@ -157,8 +159,9 @@ export function readAnswer(answer: string): Reading {
   const tokens = text.split(/\s+/).filter(Boolean);
 
   // Status answers, for the stopped-or-changed question.
-  if (text.includes("നിർത്ത")) return { kind: "stopped", value: null };
-  if (text.includes("മാറ്റ") || text.includes("കുറ")) return { kind: "changed", value: null };
+  const lower = text.toLowerCase();
+  if (["നിർത്ത", "സ്റ്റോപ്പ", "stop"].some((s) => lower.includes(s))) return { kind: "stopped", value: null };
+  if (["മാറ്റ", "കുറ", "ചേഞ്ച", "change"].some((s) => lower.includes(s))) return { kind: "changed", value: null };
 
   // Frequency: a number carrying, or followed by, the "times" marker.
   const timesIndex = tokens.findIndex((t) => t.includes(TIMES_MARKER));
@@ -174,18 +177,19 @@ export function readAnswer(answer: string): Reading {
   }
 
   // Count: a number carrying "എണ്ണം", or sitting next to a medicine head noun.
-  const countToken = tokens.find((t) => t.includes(COUNT_MARKER));
+  const countToken = tokens.find(isCount);
   if (countToken) return { kind: "count", value: countToken };
   const headIndex = tokens.findIndex((t) => MEDICINE_HEADS.some((h) => t.startsWith(h)));
   if (headIndex > 0) {
     const before = tokens[headIndex - 1];
-    if (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n)) || before.startsWith(HALF)) {
+    if (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n)) || isHalf(before)) {
       return { kind: "count", value: `${before} ${tokens[headIndex]}` };
     }
   }
 
   // A date-ish answer for the next-visit question.
-  if (text.includes(NEXT_MARKER) || /\d/.test(text)) return { kind: "date", value: text };
+  const afterSpan = text.includes(AFTER_MARKER) && SPAN_UNITS.some((u) => text.includes(u));
+  if (text.includes(NEXT_MARKER) || afterSpan || /\d/.test(text)) return { kind: "date", value: text };
 
   // A bare number with no marker is exactly the ambiguity we were asking about.
   if (tokens.length === 1 && Object.keys(NUMBER_WORDS).some((n) => tokens[0].startsWith(n))) {

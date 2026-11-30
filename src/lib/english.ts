@@ -26,6 +26,7 @@ const EXTRA: Record<string, string> = {
   "ബ്ലഡ് ടെസ്റ്റ്": "blood test",
   "അടുത്ത മാസം": "next month",
   "പകുതി": "half",
+  "അര": "half",
   "രാത്രി": "night",
   "ഇല്ല": "no",
   "ഒന്നുമില്ല": "nothing",

@@ -11,7 +11,7 @@
 
 /** Head nouns that mark a token group as a medicine. */
 /** Stems, not whole words: Malayalam suffixes attach directly ("ഗുളികയും"). */
-export const MEDICINE_HEADS = ["ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule"];
+export const MEDICINE_HEADS = ["ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ"];
 
 /** Number words → numeric value. "പകുതി" (half) is a dose, not a count. */
 export const NUMBER_WORDS: Record<string, number> = {
@@ -23,9 +23,17 @@ export const NUMBER_WORDS: Record<string, number> = {
   "മൂന്നു": 3,
   "നാല്": 4,
   "നാലു": 4,
+  // Speech-to-text often writes the number as a digit.
+  "1": 1,
+  "2": 2,
+  "3": 3,
+  "4": 4,
 };
 
 export const HALF = "പകുതി";
+
+/** "അര" is also half, but only as a whole word: "അരി" (rice) is not a dose. */
+export const isHalf = (token: string) => token === "അര" || token.startsWith(HALF);
 
 /** "…നേരം" marks a frequency: how many times a day. */
 export const TIMES_MARKER = "നേരം";
@@ -33,17 +41,24 @@ export const TIMES_MARKER = "നേരം";
 /** "…എണ്ണം" marks a count: how many tablets. */
 export const COUNT_MARKER = "എണ്ണം";
 
+/** After a number the same marker is written as a vowel sign: "രണ്ടെണ്ണം". */
+export const isCount = (token: string) => token.includes(COUNT_MARKER) || token.includes("െണ്ണം");
+
 /** Stems that set a medicine's status. Order matters: first match wins. */
 export const STATUS_STEMS: ReadonlyArray<{
   stem: string;
   status: "stopped" | "continued" | "changed";
 }> = [
   { stem: "നിർത്ത", status: "stopped" },       // nirth- : stop
+  { stem: "സ്റ്റോപ്പ", status: "stopped" },      // "stop", said in English
+  { stem: "stop", status: "stopped" },           // …and left in Latin script
   { stem: "പഴയതുപോലെ", status: "continued" },  // pazhayathupole : same as before
   { stem: "പകുതിയാക്ക", status: "changed" },   // pakuthiyaakk- : halved
   { stem: "മാറ്റ", status: "changed" },         // maatt- : changed
   { stem: "കൂട്ട", status: "changed" },         // koott- : increased
   { stem: "കുറ", status: "changed" },           // kur- : reduced
+  { stem: "ചേഞ്ച", status: "changed" },         // "change", said in English
+  { stem: "change", status: "changed" },
 ];
 
 /** Time-of-day words, kept verbatim in the record when present. */
@@ -65,6 +80,15 @@ export const TEST_MARKERS = ["ടെസ്റ്റ", "പരിശോധന", "
 /** "അടുത്ത <unit>" — next month / week / time. Vague by design: needs confirming. */
 export const NEXT_MARKER = "അടുത്ത";
 export const NEXT_UNITS = ["മാസം", "ആഴ്ച", "തവണ", "ദിവസം"];
+
+/** "രണ്ടാഴ്ച കഴിഞ്ഞ്" — after two weeks. Only counts when a time unit comes first. */
+export const AFTER_MARKER = "കഴിഞ്ഞ";
+
+/**
+ * Time units as they survive being fused onto a number: in "രണ്ടാഴ്ച" the
+ * leading vowel of "ആഴ്ച" becomes a vowel sign, so match what is left.
+ */
+export const SPAN_UNITS = ["മാസ", "ഴ്ച", "ദിവസ"];
 
 /** She may use this mid-sentence as a filler, so silence must follow it. */
 export const END_TURN = "അത്രേയുള്ളൂ";
