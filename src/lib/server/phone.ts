@@ -1,13 +1,12 @@
 /**
  * Phone calls, server side.
  *
- * A real call is turn-based on Exotel: a Greeting step asks us what to say,
- * a Voicemail step records her answer, a Passthru step hands us the
- * recording. Between those requests the conversation (flows.ts) is paused
- * inside listen(), so one call = one running conversation, kept in memory.
+ * One call = one running conversation (flows.ts), kept in memory. The audio
+ * side (voicebot.ts) feeds it: it plays whatever the conversation says, and
+ * hands back her words whenever the conversation is waiting in listen().
  *
- * In-memory on purpose: one Node process (`npm run dev` / `npm start` on the
- * demo laptop). Not for serverless — instances there don't share memory.
+ * In-memory on purpose: one Node process on the demo laptop (`npm run phone`),
+ * shared by the WebSocket and the app's API routes. Not for serverless.
  */
 
 import { randomUUID } from "node:crypto";
@@ -188,16 +187,17 @@ class PhoneSession {
 type Store = {
   contexts: Map<string, CallContext>;
   sessions: Map<string, PhoneSession>;
-  /** callSid by context id, once Exotel has called back. */
+  /** callSid by context id, once the call has connected. */
   byContext: Map<string, string>;
-  audio: Map<string, Buffer>;
+  /** context id by callSid, known as soon as Exotel accepts the call request. */
+  bySid: Map<string, string>;
   finished: CallLog[];
 };
 
 /** Survives Next's dev-mode module reloads. */
 function store(): Store {
   const g = globalThis as unknown as { __ormaPhone?: Store };
-  g.__ormaPhone ??= { contexts: new Map(), sessions: new Map(), byContext: new Map(), audio: new Map(), finished: [] };
+  g.__ormaPhone ??= { contexts: new Map(), sessions: new Map(), byContext: new Map(), bySid: new Map(), finished: [] };
   return g.__ormaPhone;
 }
 
@@ -207,10 +207,19 @@ export function createContext(kind: CallKind, record: VisitRecord, to: string): 
   return ctx;
 }
 
+/** Remember which dashboard request this Exotel call belongs to. */
+export function bindCall(callSid: string, contextId: string): void {
+  store().bySid.set(callSid, contextId);
+}
+
+/** The context id for a connecting call: bound by callSid, or passed as a stream parameter. */
+export function contextFor(callSid: string, param?: string | null): string | null {
+  return store().bySid.get(callSid) ?? param ?? null;
+}
+
 /**
- * The session for this call, started on Exotel's first request. Context comes
- * from CustomField (a call placed from the dashboard); a call with none — say,
- * someone dialling the ExoPhone — runs as a fresh visit call.
+ * The session for this call, started when its audio connects. With no
+ * context — someone dialling the ExoPhone — it runs as a fresh visit call.
  */
 export function sessionFor(callSid: string, customField?: string | null): PhoneSession {
   const s = store();
@@ -251,14 +260,3 @@ export function liveByContext(contextId: string): LiveState | null {
 }
 
 export const finishedSince = (since: number) => store().finished.filter((l) => l.endedAt > since);
-
-export function putAudio(buf: Buffer): string {
-  const id = randomUUID();
-  const a = store().audio;
-  a.set(id, buf);
-  // Keep memory bounded: the oldest clips go first.
-  if (a.size > 400) a.delete(a.keys().next().value as string);
-  return id;
-}
-
-export const getAudio = (id: string) => store().audio.get(id) ?? null;

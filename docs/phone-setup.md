@@ -1,94 +1,100 @@
-# Real phone calls with Exotel
+# Ringing a real phone (Exotel Voicebot)
 
-Orma rings a real phone (keypad phones included) from an Indian number, speaks
-Malayalam with Sarvam's voice, records her answers, and runs the same
-conversation as the browser call. The call screen mirrors it live, and the
-call lands in the family's history.
+Orma can call a real phone, including a keypad phone. The call is the same
+conversation as the browser call: the same questions, the same verbatim record,
+the same family alert. Only the audio path changes.
 
-**Runs on the demo laptop, not Vercel.** Each call is a conversation kept in
-memory between Exotel's requests; serverless instances don't share memory.
+## How it works
 
-## How a call works
+1. The dashboard button "Ring {name}'s phone" posts to `/api/phone/call`.
+2. That asks Exotel to call her number from the ExoPhone and run the "Orma phone" flow.
+3. The flow is one **Voicebot** applet followed by **Hangup**.
+4. The Voicebot opens a WebSocket to `wss://<public address>/api/exotel/media`.
+   Exotel streams her voice in (8 kHz, 16-bit PCM) and plays whatever we send back.
+5. On that socket Orma speaks each line with Sarvam Bulbul v3, then listens.
+   When she stops talking for about 2.5 seconds, the recording goes to Sarvam
+   Saarika v2.5 (Malayalam) and the words go into the conversation.
+6. When the call is over Orma closes the socket, and the flow hangs up.
+7. The dashboard polls `/api/phone/live` while the call runs, and saves the
+   finished call to history like any other call.
 
-```
-Exotel rings her ──► [Greeting]  GET /api/exotel/say    → Orma's next lines, as 8 kHz audio
-                     [Voicemail] beep, records her answer
-                     [Passthru]  GET /api/exotel/heard  → Saarika transcribes, conversation moves on
-                                 200 → next round      302 → last lines, then hang up
-```
-
-One round = Greeting → Voicemail → Passthru. A **dose reminder needs 2
-rounds**. A **full visit call needs about 11** (the demo transcript: one long
-answer, four medicines, three food questions, next visit, "anything else").
+Next.js route handlers can't accept WebSockets, so the phone mode runs through a
+small custom server (`server/phone-server.mjs`) that serves the app and the
+socket on the same port.
 
 ## One-time setup
 
-1. **Tunnel.** Exotel must reach your laptop over HTTPS:
-   ```bash
-   brew install cloudflared
-   cloudflared tunnel --url http://localhost:3000
-   ```
-   Copy the `https://….trycloudflare.com` address it prints. It changes every
-   time you restart cloudflared, so keep that terminal open.
-
-2. **`.env`** (never committed):
-   ```
-   SARVAM_API_KEY=…            # your new key
-   EXOTEL_SID=kensaltensi1     # from my.exotel.com/<this>/…
-   EXOTEL_API_KEY=…            # Exotel → API Credentials
-   EXOTEL_API_TOKEN=…
-   EXOTEL_SUBDOMAIN=api.exotel.com   # use api.in.exotel.com if API Credentials shows that
-   EXOTEL_CALLER_ID=08047284887
-   EXOTEL_APP_ID=…             # the new flow's ID (step 4)
-   PUBLIC_URL=https://….trycloudflare.com
-   ```
-
-3. **Whitelist the phone you will ring.** Exotel → Settings → Whitelist
-   Numbers → add it with the country code → enter the OTP. (Trial: max 10.)
-
-4. **Build the flow.** Exotel → App Bazaar → Custom Apps → **Create** → name it
-   *Orma phone*. Note its App ID for `.env`. Then, for each round:
-
-   - **Greeting** → Audio choice → *Type text* → paste
-     `https://….trycloudflare.com/api/exotel/say` → click the small **Save**.
-     **Never "Get this text Recorded"** — that is a paid human voice-over
-     (₹600 a time).
-   - **Voicemail** → greeting: upload `public/phone/beep.wav` (a short beep, so
-     she knows to speak). Max length about 25 s.
-   - **Passthru** → URL `https://….trycloudflare.com/api/exotel/heard`. Leave
-     **Make Passthru Async unchecked.** Connect **200** to the next round's
-     Greeting, and **302** to a final Greeting (same `say` URL) → **Hangup**.
-
-   After the last round, connect both branches to the final Greeting → Hangup.
-   Start with **2 rounds** and the dose reminder; add rounds for the visit call.
-
-## Each time
+### 1. Install the two server packages
 
 ```bash
-cloudflared tunnel --url http://localhost:3000   # terminal 1 (update PUBLIC_URL + flow URLs if it changed)
-npm run dev                                      # terminal 2
+npm install --save-dev ws tsx
 ```
 
-In the app: **Family dashboard → Edit → Phone** = the whitelisted number. Then
-on the call screen:
+Commit the updated `package.json` and `package-lock.json`.
 
-- **Ring Saraswathi's phone** — the visit call, over the phone.
-- **Dose reminder, on her real phone** — appears once there is a visit record.
+### 2. Exotel dashboard
 
-The buttons only appear when Exotel and Sarvam are both set in `.env`.
+- **Whitelist** the phone you will call: Settings → Whitelist Numbers (trial
+  accounts can only call whitelisted numbers).
+- **App Bazaar → Create** a flow called "Orma phone":
+  - Applet 1: **Voicebot**. URL: `wss://<your public address>/api/exotel/media`
+  - Applet 2: **Hangup**
+  - Save. Note the flow's **App ID** (Installed Apps list).
+- Never click "Get this text Recorded" in a Greeting applet. It costs money and isn't used.
 
-## First test: two questions to answer
+### 3. `.env`
 
-Watch terminal 2. Every Exotel request is logged (`[exotel/say]`,
-`[exotel/heard]`, and the transcript).
+```
+SARVAM_API_KEY=...
+EXOTEL_SID=...            # account SID
+EXOTEL_API_KEY=...
+EXOTEL_API_TOKEN=...
+EXOTEL_SUBDOMAIN=api.exotel.com   # or api.in.exotel.com if calls fail with 404/401
+EXOTEL_CALLER_ID=...      # your ExoPhone, e.g. 08047284887
+EXOTEL_APP_ID=...         # the "Orma phone" flow
+PUBLIC_URL=https://<your public address>
+# PHONE_PAUSE_MS=2500     # silence that ends her turn
+```
 
-1. **Does the call carry on after the Voicemail step**, or hang up? If it hangs
-   up, this turn-based design can't work on Exotel; ask Exotel support to
-   enable the **Voicebot** applet (live audio streaming) instead.
-2. **Does `[exotel/heard]` show a `RecordingUrl`** and a transcript? If the
-   parameter has a different name, the log shows every parameter Exotel sent.
+Never commit `.env`.
 
-No Sarvam key yet? Orma's lines come back as English text, read in Exotel's
-own voice, but her answers can't be understood, so the call ends politely after
-two turns. That still proves the wiring. (The app's buttons need both keys, so
-for this test place the call from the Exotel dashboard instead.)
+## Every time you run it
+
+```bash
+npm run build
+npm run phone                  # production server on 127.0.0.1:3000
+# or: PHONE_DEV=1 npm run phone   (dev mode, hot reload)
+
+cloudflared tunnel --url http://127.0.0.1:3000
+```
+
+A quick tunnel gets a **new address every restart**. When it changes, update
+both `PUBLIC_URL` in `.env` (restart `npm run phone`) and the Voicebot URL in
+the Exotel flow.
+
+Check it is ready:
+
+```bash
+curl -s https://<public address>/api/phone/status
+# {"ready":true,"exotel":true,"sarvam":true}
+```
+
+Then: Family dashboard → Edit → set her phone number → "Ring {name}'s phone".
+Start with the dose reminder (short), then the visit call.
+
+## When something goes wrong
+
+| What you see | Likely cause |
+| --- | --- |
+| Phone rings, silence, then hangs up | Voicebot URL wrong or tunnel down. Watch the `npm run phone` terminal for `[voicebot] start`. |
+| No `[voicebot] start` at all | Voicebot may not be enabled on the trial account. Ask hello@exotel.com. |
+| Orma speaks but never hears her | Line is noisy or quiet. Check `[voicebot] heard` lines; adjust `PHONE_PAUSE_MS`. |
+| Call API returns 401/404 | Try `EXOTEL_SUBDOMAIN=api.in.exotel.com`; check key/token. |
+| "Not whitelisted" | Add the number under Whitelist Numbers. |
+
+## Limits
+
+- No barge-in: she can't interrupt Orma mid-sentence. Orma waits until it has
+  finished speaking before listening.
+- Sessions live in memory: restart the server and live calls are lost.
+- Trial: 7 days, ₹500 credit, whitelisted numbers only.

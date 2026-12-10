@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "simulate": "node scripts/simulate-call.mjs",
-    "test": "node scripts/test-extract.mjs"
+    "test": "node scripts/test-extract.mjs",
+    "phone": "tsx server/phone-server.mjs"
   },
   "dependencies": {
     "next": "^16.4.6",

@@ -64,34 +64,6 @@ export async function placeCall(to: string, customField: string, statusUrl: stri
   }
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * The Voicemail recording. It can take a moment to appear after the step
- * ends, and may need the account's credentials, so retry with both.
- */
-export async function fetchRecording(url: string): Promise<{ data: Blob; name: string } | null> {
-  const c = exotelConfig();
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      let res = await fetch(url);
-      if ((res.status === 401 || res.status === 403) && c) res = await fetch(url, { headers: { authorization: basic(c) } });
-      if (res.ok) {
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > 200) {
-          const type = res.headers.get("content-type") || "";
-          const name = type.includes("wav") || url.endsWith(".wav") ? "answer.wav" : "answer.mp3";
-          return { data: new Blob([buf], { type: type || "audio/mpeg" }), name };
-        }
-      }
-    } catch {
-      /* not there yet */
-    }
-    await wait(600);
-  }
-  return null;
-}
-
 /** The address Exotel can reach this server on: PUBLIC_URL, else the request's own host. */
 export function publicBase(request: Request): string {
   const env = process.env.PUBLIC_URL?.replace(/\/+$/, "");
@@ -100,25 +72,4 @@ export function publicBase(request: Request): string {
   const host = h.get("x-forwarded-host") || h.get("host") || "localhost:3000";
   const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
-}
-
-/** Half a second of silence, 8 kHz mono 16-bit — for a turn with nothing to say. */
-export function silenceWav(seconds = 0.5): Buffer {
-  const rate = 8000;
-  const samples = Math.round(rate * seconds);
-  const b = Buffer.alloc(44 + samples * 2);
-  b.write("RIFF", 0);
-  b.writeUInt32LE(36 + samples * 2, 4);
-  b.write("WAVE", 8);
-  b.write("fmt ", 12);
-  b.writeUInt32LE(16, 16);
-  b.writeUInt16LE(1, 20);
-  b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24);
-  b.writeUInt32LE(rate * 2, 28);
-  b.writeUInt16LE(2, 32);
-  b.writeUInt16LE(16, 34);
-  b.write("data", 36);
-  b.writeUInt32LE(samples * 2, 40);
-  return b;
 }

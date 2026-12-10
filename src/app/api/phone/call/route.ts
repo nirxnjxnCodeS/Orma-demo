@@ -1,9 +1,10 @@
 /**
  * The dashboard asks for a real phone call: Exotel rings the patient and,
- * when she answers, runs the visit call or the dose reminder over the line.
+ * when she answers, the flow's Voicebot step streams the call to us and the
+ * visit call or dose reminder runs over the line.
  */
 
-import { createContext } from "@/lib/server/phone";
+import { bindCall, createContext } from "@/lib/server/phone";
 import { placeCall, publicBase } from "@/lib/server/exotel";
 import type { CallKind } from "@/lib/history";
 import { emptyRecord, type VisitRecord } from "@/lib/types";
@@ -19,5 +20,6 @@ export async function POST(request: Request) {
 
   const ctx = createContext(kind, body.record ?? emptyRecord, to);
   const placed = await placeCall(to, ctx.id, `${publicBase(request)}/api/exotel/status`);
+  if (placed.ok && placed.sid) bindCall(placed.sid, ctx.id);
   return Response.json({ ...placed, contextId: ctx.id });
 }
