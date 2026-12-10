@@ -79,7 +79,12 @@ export const saveCall = (log: CallLog) => write(CALLS_KEY, [...loadCalls(), log]
 export const clearCalls = () => write(CALLS_KEY, []);
 
 export const loadPatient = (): Patient => ({ ...DEFAULT_PATIENT, ...read<Partial<Patient>>(PATIENT_KEY, {}) });
-export const savePatient = (p: Patient) => write(PATIENT_KEY, p);
+export const PATIENT_EVENT = "orma-patient";
+export const savePatient = (p: Patient) => {
+  write(PATIENT_KEY, p);
+  // The call screen stays mounted in the background; tell it to re-read.
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(PATIENT_EVENT));
+};
 
 /** Subscribe to history/patient changes (same tab and other tabs). */
 export function onHistoryChange(fn: () => void): () => void {

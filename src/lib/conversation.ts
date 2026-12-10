@@ -269,6 +269,9 @@ export function applyAnswer(
         break;
       case "count":
         updated.dose = reading.value;
+        // "Two tablets" settles the count but says nothing about how often.
+        // Ask that next, or the row has no reminder time.
+        if (m.ambiguity === "count_or_frequency" && !m.frequency) updated.confirmation = "unconfirmed";
         break;
       case "stopped":
         updated.status = "stopped";

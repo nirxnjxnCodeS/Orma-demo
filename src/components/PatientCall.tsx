@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { useCall } from "@/lib/useCall";
-import { loadPatient, DEFAULT_PATIENT, type Patient } from "@/lib/history";
+import { loadPatient, DEFAULT_PATIENT, PATIENT_EVENT, type Patient } from "@/lib/history";
 import { Halo } from "./Halo";
 import { CallTimer } from "./CallTimer";
 import { DebugReadout } from "./DebugReadout";
@@ -82,7 +82,10 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   // Each visit to the page starts with an empty call screen. Past calls live
   // on the family dashboard, not here.
   useEffect(() => {
-    setPatient(loadPatient());
+    const reload = () => setPatient(loadPatient());
+    reload();
+    window.addEventListener(PATIENT_EVENT, reload);
+    return () => window.removeEventListener(PATIENT_EVENT, reload);
   }, []);
 
   useEffect(() => {

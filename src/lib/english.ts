@@ -72,7 +72,14 @@ export function missingRuns(text: string): string[] {
 export function glossInline(text: string): string {
   const whole = lookup(text);
   if (whole) return whole;
-  return text.replace(ML_RUN, (run) => lookup(run) ?? run);
+  // Sarvam ends its English with a full stop; her transcript already has one
+  // after the run, so drop the translation's to avoid "two weeks..".
+  return text.replace(ML_RUN, (run, offset: number) => {
+    const en = lookup(run);
+    if (!en) return run;
+    const next = text.slice(offset + run.length).trimStart()[0];
+    return next && /[.!?।]/.test(next) ? en.replace(/[.!?]+$/, "") : en;
+  });
 }
 
 /** Ask the server (Sarvam) for runs we don't know. Returns true if anything new arrived. */
