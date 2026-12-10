@@ -87,7 +87,7 @@ listen(key, attempt) // wait for the patient; resolves with what she said
 | **Demo** (default) | subtitles at reading pace | scripted answers | nothing |
 | **Voice** | subtitles at reading pace | Chrome, `ml-IN` | Chrome |
 | **Live** | Sarvam Bulbul v3 | Sarvam Saarika v2.5 | `SARVAM_API_KEY` |
-| **Phone** (next) | Bulbul audio played into the call | caller audio streamed to Saarika | a telephony provider |
+| **Phone** (branch `phone-exotel`) | Bulbul audio played into the call | her answer recorded, then Saarika | Exotel + a tunnel ([setup](docs/phone-setup.md)) |
 
 The phone adapter is the same two functions over a call's audio stream:
 Exotel (Indian numbers, including toll-free) streams call audio over a

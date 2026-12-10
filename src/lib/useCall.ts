@@ -11,6 +11,8 @@ import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import { loadCalls, saveCall, type CallKind, type Line } from "./history";
 import { loadNote, markNotePlayed, playNote } from "./note";
+import { syncPhoneCalls } from "./phoneSync";
+import type { LiveState } from "./server/phone";
 
 export type { CallKind };
 
@@ -67,6 +69,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
   const ioRef = useRef<CallIO | null>(null);
   const frameRef = useRef<number | null>(null);
+  /** Polls the server while a real phone call is in progress. */
+  const phonePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /** Drives the halo straight from the audio level, outside React's render path. */
   const pumpAmplitude = useCallback(() => {
@@ -83,6 +87,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     return () => {
       if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      if (phonePollRef.current) clearInterval(phonePollRef.current);
       ioRef.current?.stop();
     };
   }, []);
@@ -458,7 +463,94 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     [makeIO, pumpAmplitude, record, runVisit, runDoseCall, runPreVisitCall],
   );
 
+  /**
+   * A real phone call: Exotel rings her phone and the server runs the same
+   * conversation over the line. This screen mirrors it — every line, with
+   * subtitles, and the record as it fills in — by polling the server.
+   */
+  const startPhone = useCallback(
+    async (nextKind: CallKind, to: string) => {
+      ioRef.current?.stop();
+      if (phonePollRef.current) clearInterval(phonePollRef.current);
+      setKind(nextKind);
+      setHeard(null);
+      setQuestion(null);
+      setAskingId(null);
+      linesRef.current = [];
+      setLines([]);
+      setProblem(null);
+      setListening(false);
+      setInterim("");
+      setHint(null);
+      endedEarlyRef.current = false;
+      if (nextKind === "visit") {
+        setRecord(emptyRecord);
+        setSheetOpen(false);
+        setFamilyNotified(false);
+      }
+      setMode("phone");
+      setConnectedAt(null);
+      setPhase("RINGING");
+      setSubtitle({ en: `Ringing ${to}…` });
+
+      let placed: { ok?: boolean; error?: string; contextId?: string } = {};
+      try {
+        const res = await fetch("/api/phone/call", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: nextKind, record, to }),
+        });
+        placed = await res.json();
+      } catch {
+        placed = { ok: false, error: "Couldn't reach the server." };
+      }
+      if (!placed.ok || !placed.contextId) {
+        setProblem(placed.error ?? "Couldn't place the call.");
+        setSubtitle(null);
+        setPhase("ENDED");
+        return;
+      }
+
+      const id = placed.contextId;
+      phonePollRef.current = setInterval(async () => {
+        let s: LiveState | null = null;
+        try {
+          const res = await fetch(`/api/phone/live?id=${id}`, { cache: "no-store" });
+          if (res.ok) s = (await res.json()) as LiveState;
+        } catch {
+          /* try again next tick */
+        }
+        if (!s) return;
+        const state = s;
+        if (state.status !== "ringing") {
+          setConnectedAt((c) => c ?? state.startedAt);
+          setSubtitle(null);
+        }
+        linesRef.current = state.lines;
+        setLines(state.lines);
+        setRecord(state.record);
+        if (state.record.medicines.length > 0) setSheetOpen(true);
+        setQuestion(state.question);
+        setAskingId(state.askingId);
+        setListening(state.listening);
+        setFamilyNotified(state.familyNotified);
+        setPhase(state.status === "ringing" ? "RINGING" : state.phase);
+        if (state.status === "done") {
+          if (phonePollRef.current) clearInterval(phonePollRef.current);
+          phonePollRef.current = null;
+          setListening(false);
+          setQuestion(null);
+          setAskingId(null);
+          void syncPhoneCalls();
+        }
+      }, 1000);
+    },
+    [record],
+  );
+
   const hangUp = useCallback(() => {
+    if (phonePollRef.current) clearInterval(phonePollRef.current);
+    phonePollRef.current = null;
     endedEarlyRef.current = true;
     ioRef.current?.stop();
     if (frameRef.current) cancelAnimationFrame(frameRef.current);
@@ -498,5 +590,5 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     hint,
   };
 
-  return { view, start, hangUp, restore };
+  return { view, start, startPhone, hangUp, restore };
 }

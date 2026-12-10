@@ -1,0 +1,23 @@
+/**
+ * The dashboard asks for a real phone call: Exotel rings the patient and,
+ * when she answers, runs the visit call or the dose reminder over the line.
+ */
+
+import { createContext } from "@/lib/server/phone";
+import { placeCall, publicBase } from "@/lib/server/exotel";
+import type { CallKind } from "@/lib/history";
+import { emptyRecord, type VisitRecord } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string };
+  const kind: CallKind = body.kind === "dose" ? "dose" : "visit";
+  const to = (body.to ?? "").trim();
+  if (!to) return Response.json({ ok: false, error: "Add the patient's phone number first (Family dashboard → Edit)." });
+
+  const ctx = createContext(kind, body.record ?? emptyRecord, to);
+  const placed = await placeCall(to, ctx.id, `${publicBase(request)}/api/exotel/status`);
+  return Response.json({ ...placed, contextId: ctx.id });
+}

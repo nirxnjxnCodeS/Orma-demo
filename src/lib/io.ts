@@ -25,7 +25,7 @@ export type CallHooks = {
   onHint?: (hint: Spoken | null) => void;
 };
 
-export type CallMode = "demo" | "voice" | "live";
+export type CallMode = "demo" | "voice" | "live" | "phone";
 
 export type CallIO = {
   mode: CallMode;

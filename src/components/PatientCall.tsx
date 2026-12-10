@@ -14,11 +14,13 @@ import { Icon } from "./Icon";
 import { normalizeMl } from "@/lib/malayalam";
 import { useEnglish } from "@/lib/useEnglish";
 import { canSpeakInBrowser } from "@/lib/io";
+import { syncPhoneCalls } from "@/lib/phoneSync";
 
 const MODE_TITLE = {
   demo: "Demo · scripted voice",
   voice: "Your voice · Chrome recognition",
   live: "Live · real voice",
+  phone: "Real phone call",
 } as const;
 
 const KIND_TITLE = {
@@ -34,11 +36,27 @@ const KIND_TITLE = {
  */
 export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }) {
   const haloRef = useRef<HTMLDivElement>(null);
-  const { view, start, hangUp } = useCall(haloRef);
+  const { view, start, startPhone, hangUp } = useCall(haloRef);
   const [debug, setDebug] = useState(false);
   // Known only in the browser, so decided after mount.
   const [canSpeak, setCanSpeak] = useState(false);
   useEffect(() => setCanSpeak(canSpeakInBrowser()), []);
+  // Real phone calls need Exotel and Sarvam set on the server; hidden otherwise.
+  const [phoneReady, setPhoneReady] = useState(false);
+  useEffect(() => {
+    fetch("/api/phone/status")
+      .then((r) => r.json())
+      .then((d: { ready?: boolean }) => setPhoneReady(Boolean(d.ready)))
+      .catch(() => setPhoneReady(false));
+  }, []);
+  // Calls placed or answered on the phone land in the family's history.
+  useEffect(() => {
+    if (!phoneReady) return;
+    void syncPhoneCalls();
+    const t = setInterval(() => void syncPhoneCalls(), 5000);
+    return () => clearInterval(t);
+  }, [phoneReady]);
+  const ringPhone = (kind: "visit" | "dose") => void startPhone(kind, patient.phone);
   const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -113,7 +131,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               <div className="min-w-0 flex-1">
                 <p className="font-serif text-[1.5rem] leading-none font-semibold">Orma</p>
                 <p className="mt-1 text-[0.82rem] text-call-dim">
-                  {live ? `${KIND_TITLE[kind]}${mode === "demo" ? "" : ` · ${mode === "voice" ? "your voice" : "live"}`}` : MODE_TITLE[mode]}
+                  {live ? `${KIND_TITLE[kind]}${mode === "demo" ? "" : ` · ${mode === "voice" ? "your voice" : mode === "phone" ? "on her phone" : "live"}`}` : MODE_TITLE[mode]}
                 </p>
               </div>
               {live && (
@@ -145,7 +163,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   <Icon name="mic" size={20} className="mx-auto mb-1.5 text-halo" />
                   <p lang="ml" className="text-[1.05rem] text-call-fg">{STRINGS.call.listening.ml}</p>
                   <p className="text-[0.85rem] text-call-dim">
-                    {mode === "voice" ? "Speak in Malayalam, then pause" : "Speak now, then pause for four seconds"}
+                    {mode === "voice" ? "Speak in Malayalam, then pause" : mode === "phone" ? "Recording her answer on the phone" : "Speak now, then pause for four seconds"}
                   </p>
                   <div className="mx-auto mt-2.5 h-1.5 w-40 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                     <div className="mic-bar h-full rounded-full bg-halo" />
@@ -206,6 +224,17 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                       className="mt-2.5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 text-[0.95rem] font-semibold text-call-fg transition-colors hover:border-halo/60 active:scale-[0.98]"
                     >
                       <Icon name="mic" size={17} className="text-halo" /> Speak to Orma yourself
+                    </button>
+                  )}
+                  {phoneReady && (
+                    <button
+                      type="button"
+                      onClick={() => ringPhone("visit")}
+                      disabled={!patient.phone}
+                      title={patient.phone ? undefined : "Add her phone number: Family dashboard → Edit"}
+                      className="mt-2.5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-halo/50 text-[0.95rem] font-semibold text-call-fg transition-colors hover:border-halo disabled:cursor-not-allowed disabled:opacity-40 active:scale-[0.98]"
+                    >
+                      <PhoneIcon /> Ring {patient.name}&apos;s phone
                     </button>
                   )}
                 </>
@@ -313,6 +342,9 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             <div className="mt-4">
               <FollowUp onClick={() => void start("dose", { speak: mode === "voice" })} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
               <FollowUp onClick={() => void start("previsit", { speak: mode === "voice" })} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
+              {phoneReady && patient.phone && (
+                <FollowUp onClick={() => ringPhone("dose")} title="Dose reminder, on her real phone" sub={`Orma rings ${patient.phone} now`} />
+              )}
             </div>
           </div>
         )}
