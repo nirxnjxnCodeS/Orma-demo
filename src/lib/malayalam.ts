@@ -230,6 +230,8 @@ export function mentionsSymptom(text: string): boolean {
   // "വേദനക്കുള്ള ഗുളിക" (the pain tablet), "വേദന ഉള്ളപ്പോൾ" (when there is pain)
   // name a medicine's purpose or when to take it; they aren't her symptoms.
   const tokens = text.split(/\s+/).map((t) => t.replace(/[.,!?।]+$/, ""));
+  // "…ഉണ്ടോ എന്ന് ശ്രദ്ധിക്കണം" (watch whether there is…): the doctor's advice.
+  if (/(ശ്രദ്ധിക്ക|നോക്കണം|ഉണ്ടെങ്കിൽ|വന്നാൽ)/.test(text) && !/(എനിക്ക്|ഇന്നലെ മുതൽ|ഉണ്ട്\.?$)/.test(text)) return false;
   const ml = tokens.some((t, i) => {
     if (!SYMPTOM_STEMS.some((s) => t.includes(s))) return false;
     if (/(ക്കുള്ള|യ്ക്കുള്ള|ിനുള്ള|ക്ക്|യ്ക്ക്|ിന്റെ)$/.test(t)) return false;
@@ -239,7 +241,10 @@ export function mentionsSymptom(text: string): boolean {
   if (ml) return true;
   if (!SYMPTOM_EN.test(text)) return false;
   const purpose = /\b(for|if|when|in case of)\s+(there is\s+|i have\s+)?(pain|fever|headache|vomiting)|\b(pain|fever|headache)\s+(tablet|pill|medicine|comes|is there)/i;
-  return !purpose.test(text) || /\b(i have|i feel|i'm|i am|feeling|since)\b/i.test(text);
+  // "The doctor told me to watch for symptoms such as breathing issues": advice, not how she feels.
+  const advice = /\b(keep an eye|watch (out )?for|look out for|if any|may come|such as|in case|doctor (said|told|asked))\b/i;
+  const personal = /\b(i have|i feel|i'm|i am|feeling|since)\b/i.test(text);
+  return personal || (!purpose.test(text) && !advice.test(text));
 }
 
 /** "ഒന്നുകൂടി പറയാമോ?", "എന്താ? മനസ്സിലായില്ല", "repeat that": she wants the question again. */
