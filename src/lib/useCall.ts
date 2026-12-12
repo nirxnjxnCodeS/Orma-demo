@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
-import { createBrowserIO, createDemoIO, createLiveIO, type CallIO, type CallMode, type Spoken } from "./io";
+import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
+import { referTo, tookItEn } from "./englishInput";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
@@ -40,6 +41,17 @@ export type CallView = {
 };
 
 const RING_MS = 1500;
+
+/** What to say, for someone trying Orma in English with no idea what it expects. */
+const EN_HINTS: Record<string, string> = {
+  utterance: "Two white tablets twice a day after food. Stop the pink tablet. Come back next month.",
+  whichTablets: "One white tablet in the morning.",
+  medicine: "Twice a day",
+  food: "After food",
+  nextVisit: "Next month",
+  anythingElse: "No, that's all",
+  dose: "Yes, I took it / Later",
+};
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
@@ -93,7 +105,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   }, []);
 
   const makeIO = useCallback(
-    (callMode: CallMode, current: () => VisitRecord, followUp = false): CallIO => {
+    (callMode: CallMode, current: () => VisitRecord, followUp = false, lang: CallLang = "ml"): CallIO => {
       const onSubtitle = (line: Spoken | null) => {
         setSubtitle(line);
         if (line) pushLine({ who: "orma", ml: line.ml, en: line.en, at: Date.now() });
@@ -103,7 +115,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         if (text.trim()) pushLine({ who: "patient", ml: text, at: Date.now() });
       };
       const hooks = { onListening: setListening, onProblem: setProblem, onInterim: setInterim, onHint: setHint };
-      if (callMode === "live") return createLiveIO(onSubtitle, onHeard, hooks);
+      if (callMode === "live") return inLanguage(createLiveIO(onSubtitle, onHeard, hooks, lang), lang);
+      if (callMode === "voice" && lang === "en") {
+        return inLanguage(
+          createBrowserIO(onSubtitle, onHeard, (key): Spoken | null => {
+            const example = EN_HINTS[key.startsWith("dose") ? "dose" : key.startsWith("food") ? "food" : key.startsWith("m") ? "medicine" : key];
+            return example ? { en: example } : null;
+          }, hooks, "en"),
+          "en",
+        );
+      }
       if (callMode === "voice") {
         // An example of a good answer, so someone who has never used Orma
         // knows what to say. The scripted answer, but never the deliberately
@@ -159,7 +180,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       // Demo-only limit: Orma says so aloud rather than going silent, then shows
       // the record and stops.
-      if (draft.dominantLanguage !== "ml") {
+      if (draft.dominantLanguage === "other") {
         setRecord(draft);
         setSheetOpen(true);
         await io.say({ en: STRINGS.unsupportedLanguage.en });
@@ -322,10 +343,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await io.say({
           ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.spokenName),
-          en: STRINGS.doseCall.opening.en.replaceAll("{name}", target.spokenName),
+          en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.spokenName)),
         });
         const answer = await io.listen(`dose-${target.id}`, attempt);
-        if (answer.includes(STRINGS.doseCall.taken.ml)) {
+        if ((answer.includes(STRINGS.doseCall.taken.ml) || tookItEn(answer))) {
           const next = mark("taken");
           setRecord(next);
           setPhase("SUMMARY");
@@ -387,7 +408,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   );
 
   const start = useCallback(
-    async (nextKind: CallKind, opts: { speak?: boolean } = {}) => {
+    async (nextKind: CallKind, opts: { speak?: boolean; lang?: CallLang } = {}) => {
       ioRef.current?.stop();
       if (frameRef.current) cancelAnimationFrame(frameRef.current);
 
@@ -424,7 +445,9 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setMode(callMode);
 
       const priorVisits = loadCalls().filter((c) => c.kind === "visit" && c.record.medicines.length > 0).length;
-      const io = makeIO(callMode, () => record, nextKind === "visit" && priorVisits % 2 === 1);
+      // The scripted demo is always Malayalam; English is for speaking yourself.
+      const lang: CallLang = callMode === "demo" ? "ml" : opts.lang ?? "ml";
+      const io = makeIO(callMode, () => record, nextKind === "visit" && priorVisits % 2 === 1, lang);
       ioRef.current = io;
       pumpAmplitude();
 
@@ -469,7 +492,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
    * subtitles, and the record as it fills in — by polling the server.
    */
   const startPhone = useCallback(
-    async (nextKind: CallKind, to: string) => {
+    async (nextKind: CallKind, to: string, lang: CallLang = "ml") => {
       ioRef.current?.stop();
       if (phonePollRef.current) clearInterval(phonePollRef.current);
       setKind(nextKind);
@@ -498,7 +521,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const res = await fetch("/api/phone/call", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ kind: nextKind, record, to }),
+          body: JSON.stringify({ kind: nextKind, record, to, lang }),
         });
         placed = await res.json();
       } catch {

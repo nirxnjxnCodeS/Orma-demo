@@ -10,7 +10,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { CallIO, Spoken } from "@/lib/io";
+import { inLanguage, type CallIO, type CallLang, type Spoken } from "@/lib/io";
 import type { CallKind, CallLog, Line } from "@/lib/history";
 import type { Question } from "@/lib/conversation";
 import type { Phase } from "@/lib/machine";
@@ -24,6 +24,8 @@ export type CallContext = {
   record: VisitRecord;
   to: string;
   createdAt: number;
+  /** The language the caller speaks; Malayalam unless chosen otherwise. */
+  lang?: CallLang;
 };
 
 export type LiveState = {
@@ -93,7 +95,12 @@ class PhoneSession {
     stop: () => this.hear(""),
   };
 
+  get lang(): CallLang {
+    return this.ctx.lang ?? "ml";
+  }
+
   private async run() {
+    const io = inLanguage(this.io, this.lang);
     const hooks = {
       onPhase: (p: Phase) => (this.phase = p),
       onRecord: (r: VisitRecord) => (this.record = r),
@@ -104,11 +111,11 @@ class PhoneSession {
     };
     try {
       if (this.ctx.kind === "dose") {
-        const out = await runDoseFlow(this.io, this.ctx.record, hooks);
+        const out = await runDoseFlow(io, this.ctx.record, hooks);
         this.record = out.record;
         this.familyNotified = out.notified;
       } else {
-        this.record = await runVisitFlow(this.io, hooks);
+        this.record = await runVisitFlow(io, hooks);
       }
     } catch {
       this.endedEarly = true;
@@ -201,8 +208,8 @@ function store(): Store {
   return g.__ormaPhone;
 }
 
-export function createContext(kind: CallKind, record: VisitRecord, to: string): CallContext {
-  const ctx = { id: randomUUID().slice(0, 12), kind, record, to, createdAt: Date.now() };
+export function createContext(kind: CallKind, record: VisitRecord, to: string, lang: CallLang = "ml"): CallContext {
+  const ctx = { id: randomUUID().slice(0, 12), kind, record, to, createdAt: Date.now(), lang };
   store().contexts.set(ctx.id, ctx);
   return ctx;
 }

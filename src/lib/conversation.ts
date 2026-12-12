@@ -27,6 +27,7 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
+import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
 /** Two tries, then the row is left unconfirmed rather than guessed at. */
 export const MAX_REASKS = 2;
@@ -41,7 +42,7 @@ export function foodQuestion(medicine: Medicine): Question {
     kind: "food",
     medicineId: medicine.id,
     ml: fill(STRINGS.confirm.beforeOrAfterFood.ml, { name: medicine.spokenName }),
-    en: fill(STRINGS.confirm.beforeOrAfterFood.en, { name: medicine.spokenName }),
+    en: fill(STRINGS.confirm.beforeOrAfterFood.en, { name: referTo(medicine.spokenName) }),
   };
 }
 
@@ -53,12 +54,14 @@ const needsFood = (m: Medicine) =>
 export function saysNothingMore(answer: string): boolean {
   const text = normalizeMl(answer.trim());
   if (!text) return true;
+  if (isEnglishText(text)) return saysNothingMoreEn(text);
   return NOTHING_MORE.some((w) => text.includes(w));
 }
 
 /** Reads a before/after-food answer. Both or neither → unclear. */
 export function readFood(answer: string): "before" | "after" | null {
   const text = normalizeMl(answer.trim());
+  if (isEnglishText(text)) return readFoodEn(text);
   const before = FOOD_BEFORE.some((s) => text.includes(s));
   const after = FOOD_AFTER.some((s) => text.includes(s));
   if (before === after) return null;
@@ -80,7 +83,7 @@ function fill(template: string, slots: Record<string, string>): string {
  * existing status labels, so the question is built from approved copy.
  */
 export function questionFor(medicine: Medicine): Question {
-  const name = medicine.spokenName;
+  const name = referTo(medicine.spokenName);
 
   if (medicine.ambiguity === "count_or_frequency" && medicine.dose) {
     return {
@@ -108,17 +111,20 @@ export function questionFor(medicine: Medicine): Question {
         nameA: STRINGS.status.stopped.ml,
         nameB: STRINGS.status.changed.ml,
       }),
-      en: fill(STRINGS.confirm.nameCollision.en, {
-        nameA: STRINGS.status.stopped.en.toLowerCase(),
-        nameB: STRINGS.status.changed.en.toLowerCase(),
-      }),
+      // English names the medicine, so the question stands on its own.
+      en: isEnglishText(medicine.spokenName)
+        ? `Is ${name} stopped, or changed?`
+        : fill(STRINGS.confirm.nameCollision.en, {
+            nameA: STRINGS.status.stopped.en.toLowerCase(),
+            nameB: STRINGS.status.changed.en.toLowerCase(),
+          }),
     };
   }
 
   return {
     kind: "medicine",
     medicineId: medicine.id,
-    ml: fill(STRINGS.confirm.howManyTimes.ml, { name }),
+    ml: fill(STRINGS.confirm.howManyTimes.ml, { name: medicine.spokenName }),
     en: fill(STRINGS.confirm.howManyTimes.en, { name }),
   };
 }
@@ -155,6 +161,7 @@ type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "date" | 
 export function readAnswer(answer: string): Reading {
   const text = normalizeMl(answer.trim());
   if (!text) return { kind: "unclear", value: null };
+  if (isEnglishText(text)) return readAnswerEn(text);
 
   const tokens = text.split(/\s+/).filter(Boolean);
 
@@ -255,6 +262,15 @@ export function applyAnswer(
   const medicines = record.medicines.map((m) => {
     if (m.id !== question.medicineId) return m;
 
+    // English "two" in answer to "how many times a day?" is a frequency. (In
+    // Malayalam a bare number stays unclear: that is the ambiguity itself.)
+    if (
+      reading.kind === "unclear" && reading.value && isEnglishText(answer) &&
+      !m.ambiguity && m.status !== "stopped"
+    ) {
+      return { ...m, frequency: timesFromNumber(reading.value), confirmation: "confirmed" as const };
+    }
+
     if (reading.kind === "unclear") {
       return { ...m, reasks: m.reasks + 1, confirmation: "unconfirmed" as const };
     }
@@ -288,7 +304,7 @@ export function applyAnswer(
 
   const target = medicines.find((m) => m.id === question.medicineId);
   const outcome =
-    reading.kind === "unclear"
+    reading.kind === "unclear" && target?.confirmation !== "confirmed"
       ? target && target.reasks >= MAX_REASKS
         ? ("gaveup" as const)
         : ("reask" as const)

@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const form = new FormData();
     form.append("file", audio, "turn.wav");
     form.append("model", "saarika:v2.5");
-    form.append("language_code", "ml-IN");
+    form.append("language_code", incoming.get("lang") === "en" ? "en-IN" : "ml-IN");
 
     const res = await fetch(SARVAM_URL, {
       method: "POST",

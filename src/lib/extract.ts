@@ -32,6 +32,7 @@ import {
   tokenize,
 } from "./malayalam";
 import { emptyRecord, type Medicine, type VisitRecord } from "./types";
+import { extractEnglish, isEnglishText } from "./englishInput";
 
 /** Split on sentence enders and commas, keeping Malayalam danda and the ASCII full stop. */
 function sentences(text: string): string[] {
@@ -224,6 +225,9 @@ function markCollisions(medicines: Medicine[]): void {
 }
 
 export function extract(transcript: string): VisitRecord {
+  // Someone speaking English (a mentor, a caregiver): same record, English reader.
+  if (isEnglishText(transcript)) return extractEnglish(transcript);
+
   const record: VisitRecord = {
     ...emptyRecord,
     medicines: [],

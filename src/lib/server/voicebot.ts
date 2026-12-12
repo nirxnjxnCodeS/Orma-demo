@@ -28,14 +28,14 @@ export type MediaSocket = {
 
 export type Speech = {
   /** Text → WAV (any rate; converted to 8 kHz). */
-  speak(text: string): Promise<Buffer | null>;
+  speak(text: string, lang?: "ml" | "en"): Promise<Buffer | null>;
   /** 16 kHz mono 16-bit WAV of her turn → her words. */
-  hear(wav16k: Buffer): Promise<string>;
+  hear(wav16k: Buffer, lang?: "ml" | "en"): Promise<string>;
 };
 
 const defaultSpeech: Speech = {
-  speak: (text) => speakForPhone(text),
-  hear: (wav) => transcribe(new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "turn.wav"),
+  speak: (text, lang) => speakForPhone(text, lang),
+  hear: (wav, lang) => transcribe(new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "turn.wav", lang),
 };
 
 const RATE = 8000;
@@ -172,7 +172,7 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
 
   /** Orma says one line; resolves when Exotel reports it played (or a safe timeout). */
   const play = async (text: string) => {
-    const wav = await speech.speak(text).catch(() => null);
+    const wav = await speech.speak(text, session?.lang).catch(() => null);
     if (!wav || closed) return;
     const pcm = wavData(wav);
     for (let off = 0; off < pcm.length; off += CHUNK) {
@@ -217,7 +217,7 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
       if (closed) return;
       let words = "";
       if (pcm && pcm.length > 0) {
-        words = await speech.hear(to16kWav(pcm)).catch(() => "");
+        words = await speech.hear(to16kWav(pcm), s.lang).catch(() => "");
       }
       console.log("[voicebot] heard:", words || "(nothing)");
       s.hear(words);

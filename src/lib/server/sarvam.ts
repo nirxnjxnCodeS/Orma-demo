@@ -11,13 +11,13 @@ const STT_URL = "https://api.sarvam.ai/speech-to-text";
 
 export const sarvamKey = () => process.env.SARVAM_API_KEY || "";
 
-async function tts(text: string, key: string, rate?: number): Promise<Buffer | null> {
+async function tts(text: string, key: string, rate?: number, lang: "ml" | "en" = "ml"): Promise<Buffer | null> {
   const res = await fetch(TTS_URL, {
     method: "POST",
     headers: { "api-subscription-key": key, "content-type": "application/json" },
     body: JSON.stringify({
       text: text.slice(0, 2500),
-      target_language_code: "ml-IN",
+      target_language_code: lang === "en" ? "en-IN" : "ml-IN",
       model: "bulbul:v3",
       speaker: process.env.SARVAM_SPEAKER || "ishita",
       pace: 0.85,
@@ -35,10 +35,10 @@ async function tts(text: string, key: string, rate?: number): Promise<Buffer | n
  * Malayalam (or English) text → 8 kHz mono 16-bit WAV, the only shape Exotel
  * plays. Asks Sarvam for 8 kHz; if it refuses, takes the default and converts.
  */
-export async function speakForPhone(text: string): Promise<Buffer | null> {
+export async function speakForPhone(text: string, lang: "ml" | "en" = "ml"): Promise<Buffer | null> {
   const key = sarvamKey();
   if (!key || !text.trim()) return null;
-  const wav = (await tts(text, key, 8000)) ?? (await tts(text, key));
+  const wav = (await tts(text, key, 8000, lang)) ?? (await tts(text, key, undefined, lang));
   return wav ? toPhoneWav(wav) : null;
 }
 
@@ -101,13 +101,13 @@ export function toPhoneWav(wav: Buffer): Buffer {
 }
 
 /** A recorded answer from the call → her words, in Malayalam script. */
-export async function transcribe(audio: Blob, filename: string): Promise<string> {
+export async function transcribe(audio: Blob, filename: string, lang: "ml" | "en" = "ml"): Promise<string> {
   const key = sarvamKey();
   if (!key) return "";
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model", "saarika:v2.5");
-  form.append("language_code", "ml-IN");
+  form.append("language_code", lang === "en" ? "en-IN" : "ml-IN");
   const res = await fetch(STT_URL, { method: "POST", headers: { "api-subscription-key": key }, body: form });
   if (!res.ok) throw new Error(`stt ${res.status}`);
   const data = (await res.json()) as { transcript?: string };

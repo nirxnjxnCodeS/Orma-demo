@@ -36,6 +36,12 @@ const TIMES: Record<Slot, { before: string; after: string; order: [number, numbe
 
 const TIME_WORDS: Array<[string, Slot]> = [
   ["രാവിലെ", "morning"],
+  ["morning", "morning"],
+  ["afternoon", "afternoon"],
+  ["noon", "afternoon"],
+  ["evening", "night"],
+  ["night", "night"],
+  ["bedtime", "night"],
   ["ഉച്ച", "afternoon"],
   ["രാത്രി", "night"],
   ["വൈകിട്ട", "night"],
@@ -53,8 +59,17 @@ export type Reminder = {
 
 export type Unscheduled = { medicine: Medicine; reason: string };
 
+const EN_TIMES: Array<[RegExp, number]> = [
+  [/\b(once|one time|1 time|daily|every day)\b/, 1],
+  [/\b(twice|two times|2 times)\b/, 2],
+  [/\b(thrice|three times|3 times)\b/, 3],
+  [/\b(four times|4 times)\b/, 4],
+];
+
 function timesPerDay(frequency: string | null | undefined): number | null {
   if (!frequency) return null;
+  const english = EN_TIMES.find(([re]) => re.test(frequency.toLowerCase()));
+  if (english) return english[1];
   const text = normalizeMl(frequency);
   const word = Object.keys(NUMBER_WORDS)
     .sort((a, b) => b.length - a.length)

@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const key = process.env.SARVAM_API_KEY;
   if (!key) return Response.json({ keyMissing: true, audio: null });
 
-  const { text } = (await request.json()) as { text?: string };
+  const { text, lang } = (await request.json()) as { text?: string; lang?: string };
   if (!text) return Response.json({ audio: null });
 
   try {
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       },
       body: JSON.stringify({
         text: text.slice(0, 2500),
-        target_language_code: "ml-IN",
+        target_language_code: lang === "en" ? "en-IN" : "ml-IN",
         // bulbul:v4-flash has no Malayalam and fails quietly. Stay on v3.
         model: "bulbul:v3",
         // Female voice. Bulbul v3's default ("shubh") is male. Any v3 female
