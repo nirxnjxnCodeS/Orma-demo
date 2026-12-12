@@ -23,6 +23,8 @@ import {
   NEXT_UNITS,
   NUMBER_WORDS,
   STATUS_STEMS,
+  saysNoChange,
+  saysReduced,
   TEST_MARKERS,
   TIMES_MARKER,
   TIME_OF_DAY,
@@ -119,6 +121,8 @@ function findStatus(sentence: string): Medicine["status"] {
   // a stop with a "not" is the opposite. Read it as still taking it; Orma still asks.
   if (stopIsNegated(words)) return "continued";
   if (words.includes(ANY_MORE) && words.some((w) => STOP_WORDS.includes(w))) return "stopped";
+  if (saysNoChange(text)) return "continued";
+  if (saysReduced(words)) return "changed";
   for (const { stem, status } of STATUS_STEMS) {
     if (text.includes(stem)) return status;
   }

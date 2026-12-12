@@ -8,7 +8,7 @@ import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } f
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
-import { referTo, tookItEn } from "./englishInput";
+import { referTo, tookItEn, tookIt } from "./englishInput";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
@@ -86,6 +86,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   const frameRef = useRef<number | null>(null);
   /** Polls the server while a real phone call is in progress. */
   const phonePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** The live phone call's id, so hanging up on screen also ends her call. */
+  const phoneCallRef = useRef<string | null>(null);
 
   /** Drives the halo straight from the audio level, outside React's render path. */
   const pumpAmplitude = useCallback(() => {
@@ -402,7 +404,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.spokenName)),
         });
         const answer = await io.listen(`dose-${target.id}`, attempt);
-        if ((answer.includes(STRINGS.doseCall.taken.ml) || tookItEn(answer))) {
+        if (tookIt(answer)) {
           const next = mark("taken");
           setRecord(next);
           setPhase("SUMMARY");
@@ -598,6 +600,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       }
 
       const id = placed.contextId;
+      phoneCallRef.current = id;
       phonePollRef.current = setInterval(async () => {
         let s: LiveState | null = null;
         try {
@@ -639,6 +642,15 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   );
 
   const hangUp = useCallback(() => {
+    // A real phone call keeps going unless the server closes it (audit M5).
+    if (phonePollRef.current && phoneCallRef.current) {
+      void fetch("/api/phone/hangup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ contextId: phoneCallRef.current }),
+      }).catch(() => {});
+    }
+    phoneCallRef.current = null;
     if (phonePollRef.current) clearInterval(phonePollRef.current);
     phonePollRef.current = null;
     endedEarlyRef.current = true;

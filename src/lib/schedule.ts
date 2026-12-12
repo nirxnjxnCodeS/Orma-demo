@@ -61,10 +61,11 @@ export type Reminder = {
 export type Unscheduled = { medicine: Medicine; reason: string };
 
 const EN_TIMES: Array<[RegExp, number]> = [
-  [/\b(once|one time|1 time|daily|every day)\b/, 1],
-  [/\b(twice|two times|2 times)\b/, 2],
-  [/\b(thrice|three times|3 times)\b/, 3],
+  // Counts first: "twice daily" is two, not the "daily" in it (audit H4).
   [/\b(four times|4 times)\b/, 4],
+  [/\b(thrice|three times|3 times)\b/, 3],
+  [/\b(twice|two times|2 times)\b/, 2],
+  [/\b(once|one time|1 time|daily|every day)\b/, 1],
 ];
 
 function timesPerDay(frequency: string | null | undefined): number | null {

@@ -12,7 +12,7 @@
  */
 
 import { emptyRecord, type Medicine, type VisitRecord } from "./types";
-import { isFiller, mentionsSymptom, whenKind } from "./malayalam";
+import { isFiller, mentionsSymptom, saysNoChange, whenKind } from "./malayalam";
 
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -123,6 +123,7 @@ function findStatusEn(tokens: string[]): Medicine["status"] {
   // "Don't stop the pink tablet", "he didn't say to stop": still taking it.
   if (/ (not|don't|dont|didn't|didnt|never|no need to) ([a-z']+ ){0,3}(stop|discontinue)/.test(text)) return "continued";
   if (/ (stop|stopped|discontinue|discontinued|no more|don't take|do not take) /.test(text)) return "stopped";
+  if (saysNoChange(text)) return "continued";
   if (/ (reduce|reduced|increase|increased|change|changed|halve|halved) /.test(text)) return "changed";
   if (/ (continue|continued|same as before|as before|same) /.test(text)) return "continued";
   return "new";
@@ -305,6 +306,7 @@ export function readAnswerEn(answer: string): Reading {
 
   if (/ (not|don't|dont|didn't|didnt|never) ([a-z']+ ){0,3}(stop|stopped)/.test(text)) return { kind: "unclear", value: null };
   if (/ (stop|stopped|discontinued|no more) /.test(text)) return { kind: "stopped", value: null };
+  if (saysNoChange(text)) return { kind: "continued", value: null };
   if (/ (changed|change|reduced|increased|halved) /.test(text)) return { kind: "changed", value: null };
   if (/ (same|same as before|continue|continued|still taking|keep taking) /.test(text)) return { kind: "continued", value: null };
 
@@ -347,8 +349,25 @@ export function saysNothingMoreEn(answer: string): boolean {
 /** "Yes, I took it" → true. "Not yet", "later", "no" → false. */
 export function tookItEn(answer: string): boolean {
   const text = ` ${tokenizeEn(answer).join(" ")} `;
-  if (/ (not|no|later|haven't|havent|didn't|didnt|yet) /.test(text)) return false;
-  return / (yes|yeah|yep|took|taken|done|had it|already) /.test(text);
+  // "Not yet", "no", "yesterday", "forgot": not taken. "Done"/"already" alone
+  // are too loose ("done with it", "already told you"): only a clear yes counts (audit H6).
+  if (/ (not|no|nope|later|haven't|havent|didn't|didnt|yet|yesterday|forgot|forget|missed|skip|skipped|tomorrow) /.test(text)) return false;
+  return / (yes|yeah|yep|took|taken|had it|i have) /.test(text);
+}
+
+/**
+ * Did she take the dose, in either language? Malayalam "കഴിച്ചു" counts only
+ * without a "not", a "yesterday" or a "forgot" next to it:
+ * "കഴിച്ചില്ല", "ഇന്നലെ കഴിച്ചു", "കഴിക്കാൻ മറന്നു" are not taken (audit H6).
+ */
+export function tookIt(answer: string): boolean {
+  const ml = answer.normalize("NFC");
+  if (/[\u0D00-\u0D7F]/.test(ml)) {
+    if (/(ഇല്ല|ില്ല|ഇന്നലെ|മറന്ന|പിന്നെ|നാളെ|ഇല്ലാ|അല്ല)/.test(ml)) return false;
+    if (/(കഴിച്ചു|കഴിച്ച്)/.test(ml)) return true;
+    return ml.split(/[\s.,!?]+/).some((t) => t === "ഉവ്വ്" || t === "അതെ");
+  }
+  return tookItEn(ml);
 }
 
 /** Bare number from an answer, for "how many times a day?" → "two times a day". */
