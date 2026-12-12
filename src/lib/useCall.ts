@@ -7,6 +7,7 @@ import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
+import { carryForward } from "./changes";
 import { referTo, tookItEn } from "./englishInput";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
@@ -159,7 +160,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   );
 
   const runVisit = useCallback(
-    async (io: CallIO): Promise<VisitRecord> => {
+    async (io: CallIO, previous?: VisitRecord | null): Promise<VisitRecord> => {
       setPhase("LISTENING");
       await io.say(STRINGS.call.prompt);
 
@@ -217,11 +218,14 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           setRecord(draft);
           return false;
         }
-        const offset = draft.medicines.length;
+        // A tablet from last time that she now names herself replaces its carried row.
+        const named = new Set(extra.medicines.map((x) => x.spokenName));
+        const kept = draft.medicines.filter((x) => !(x.fromLastVisit && x.confirmation !== "confirmed" && named.has(x.spokenName)));
+        const offset = kept.reduce((n, x) => Math.max(n, Number(x.id.replace(/\D/g, "")) || 0), 0);
         draft = {
           ...draft,
           medicines: [
-            ...draft.medicines,
+            ...kept,
             ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` })),
           ],
           tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
@@ -244,6 +248,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setRecord(draft);
       setSheetOpen(true);
       await wait(600);
+
+      // Tablets from the last visit she didn't mention: asked about, not dropped.
+
+      draft = carryForward(draft, previous);
 
       await saySymptomOnce();
 
@@ -511,7 +519,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       let finalRecord: VisitRecord = record;
       let notified = false;
       if (nextKind === "visit") {
-        finalRecord = await runVisit(io);
+        const lastVisit = [...loadCalls()].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0);
+        finalRecord = await runVisit(io, lastVisit?.record ?? null);
         // She said how she feels: the family is told, as for a missed dose.
         notified = (finalRecord.mentions ?? []).length > 0;
         if (notified) setFamilyNotified(true);

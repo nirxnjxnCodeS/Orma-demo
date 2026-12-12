@@ -13,6 +13,7 @@ import { STRINGS } from "@/strings";
 import { isFiller, isRepeatRequest } from "./malayalam";
 import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
+import { carryForward } from "./changes";
 import { referTo, tookItEn } from "./englishInput";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
@@ -25,7 +26,7 @@ export type FlowHooks = {
   onQuestion?: (question: Question | null, askingId: string | null) => void;
 };
 
-export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<VisitRecord> {
+export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?: VisitRecord | null): Promise<VisitRecord> {
   const phase = (p: Phase) => hooks.onPhase?.(p);
   const show = (r: VisitRecord) => hooks.onRecord?.(r);
 
@@ -82,10 +83,13 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
       show(draft);
       return false;
     }
-    const offset = draft.medicines.length;
+    // A tablet from last time that she now names herself replaces its carried row.
+    const named = new Set(extra.medicines.map((x) => x.spokenName));
+    const kept = draft.medicines.filter((x) => !(x.fromLastVisit && x.confirmation !== "confirmed" && named.has(x.spokenName)));
+    const offset = kept.reduce((n, x) => Math.max(n, Number(x.id.replace(/\D/g, "")) || 0), 0);
     draft = {
       ...draft,
-      medicines: [...draft.medicines, ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` }))],
+      medicines: [...kept, ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` }))],
       tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
       mentions: [...(draft.mentions ?? []), ...(extra.mentions ?? [])],
       notes: [...(draft.notes ?? []), ...(extra.notes ?? [])],
@@ -99,6 +103,10 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
 
   if (draft.medicines.length === 0) draft = { ...draft, notes: draft.notes?.length || draft.mentions?.length ? draft.notes : [transcript.trim()] };
   show(draft);
+
+  // Tablets from the last visit she didn't mention: asked about, not dropped.
+
+  draft = carryForward(draft, previous);
 
   await saySymptomOnce();
 
