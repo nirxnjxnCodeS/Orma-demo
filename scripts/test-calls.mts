@@ -96,5 +96,46 @@ await call("dose EN: 'not yet'", en, "", always("not yet"), { dose: rec });
 await call("dose EN: 'yes' ", en, "", always("yes"), { dose: rec });
 await call("dose: empty record", ml, "", always("കഴിച്ചു"), { dose: extract("") });
 
+
+// A real call (12 Dec): two white tablets with different times, a summary
+// sentence, a stray "നേരം" from speech recognition, a corrected food answer,
+// "നെക്സ്റ്റ് വീക്ക്". The second white tablet must keep "three times".
+{
+  const say: string[] = [];
+  let lastQ = "";
+  const reply: Array<[RegExp, string]> = [
+    [/രണ്ടു നേരം.*ഭക്ഷണത്തിനു മുൻപാണോ/, "ഭക്ഷണത്തിന് മുന്നേ."],
+    [/മൂന്നു നേരം.*ഭക്ഷണത്തിനു മുൻപാണോ/, "ഭക്ഷണം കഴിഞ്ഞ്."],
+    [/ചുവന്ന.*എത്ര നേരം/, "ചുവന്ന നേരം ഗുളിക ഒരു നേരം കഴിച്ചാൽ മതി ഭക്ഷണത്തിന് മുന്നേ"],
+    [/മഞ്ഞ.*എത്ര നേരം/, "മഞ്ഞ നേരം ഗുളിക ദിവസം രണ്ടു നേരം കഴിക്കണം."],
+    [/മഞ്ഞ.*ഭക്ഷണത്തിനു മുൻപാണോ/, "ഭക്ഷണം കഴിഞ്ഞ്, സോറി ഭക്ഷണത്തിന് മുന്നേ, കഴിഞ്ഞല്ല ഭക്ഷണത്തിന് മുന്നേ."],
+    [/അടുത്ത തവണ എന്നാണ്/, "നെക്സ്റ്റ് വീക്ക്"],
+    [/വേറെ എന്തെങ്കിലും/, "വേറെ ഒന്നും പറഞ്ഞില്ല."],
+  ];
+  const io: any = {
+    mode: "phone",
+    say: async (l: any) => { say.push(l.ml ?? l.en); lastQ = l.ml ?? l.en; },
+    listen: async (key: string) =>
+      key === "utterance"
+        ? "ഡോക്ടർ പറഞ്ഞു വെള്ള ഗുളിക എടുക്കാൻ രണ്ടു നേരം, ഒരു ചുവന്ന ഗുളിക അഞ്ചു നേരം, മഞ്ഞ ഗുളിക മൂന്നു നേരം, പിന്നെ വേറൊരു വെള്ള ഗുളികയും മൂന്നു നേരം, രണ്ടു വെള്ള ഗുളികകൾ തന്നു."
+        : reply.find(([re]) => re.test(lastQ))?.[1] ?? "",
+    amplitude: () => 0,
+    stop() {},
+  };
+  const r = await runVisitFlow(io);
+  const white = r.medicines.filter((m: any) => m.spokenName === "വെള്ള ഗുളിക");
+  const problems: string[] = [];
+  if (r.medicines.length !== 4) problems.push(`${r.medicines.length} rows, want 4 (the summary sentence is not a tablet)`);
+  if (white.map((m: any) => m.frequency).join("|") !== "രണ്ടു നേരം|മൂന്നു നേരം") problems.push(`white tablets: ${white.map((m: any) => m.frequency).join(", ")}`);
+  if (white.map((m: any) => m.foodKind).join("|") !== "before|after") problems.push(`white food: ${white.map((m: any) => m.foodKind).join(", ")}`);
+  if (r.medicines.find((m: any) => m.spokenName === "ചുവന്ന ഗുളിക")?.frequency !== "ഒരു നേരം") problems.push("red tablet lost its times");
+  if (r.medicines.find((m: any) => m.spokenName === "മഞ്ഞ ഗുളിക")?.foodKind !== "before") problems.push("food correction not taken");
+  if (!r.nextVisitRaw) problems.push("next week lost");
+  if (say.some((x) => /ആണോ, അതോ വെള്ള ഗുളിക/.test(x))) problems.push("asked an either/or about the two white tablets");
+  if (problems.length) failed += 1;
+  console.log(`\n${problems.length ? "✗" : "✓"} real call 12 Dec: two white tablets, stray നേരം, food correction`);
+  for (const p of problems) console.log("   PROBLEM:", p);
+}
+
 console.log(`\n${failed === 0 ? "All calls held up." : `${failed} call(s) broke.`}`);
 process.exit(failed > 0 ? 1 : 0);

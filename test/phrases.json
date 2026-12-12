@@ -116,10 +116,11 @@
    "medicines": 2,
    "status": "New",
    "asksTwoOrTimes": false,
-   "sameNameClash": true,
+   "sameNameClash": false,
    "tests": 0,
    "nextVisit": false,
-   "known": null
+   "known": null,
+   "note": "Changed after a real call (12 Dec): two tablets with the same name and different times are two rows, asked about by name plus timing; an either/or question overwrote one with the other."
   },
   {
    "id": "T11",
@@ -788,7 +789,7 @@
    "medicines": 2,
    "status": "New",
    "asksTwoOrTimes": false,
-   "sameNameClash": true,
+   "sameNameClash": false,
    "tests": 0,
    "nextVisit": false,
    "known": "\"Two yellow tablets, one morning one night\" stays one row; Orma asks two-or-times"

@@ -19,6 +19,7 @@ import {
   HALF,
   MEDICINE_HEADS,
   NEXT_MARKER,
+  NEXT_MARKERS,
   NEXT_UNITS,
   NUMBER_WORDS,
   STATUS_STEMS,
@@ -188,7 +189,10 @@ function readDose(tokens: string[], name: string | null): DoseReading {
   }
 
   // Separated form: "രണ്ട് നേരം" across two tokens.
-  const timesIndex = tokens.findIndex(isTimesWord);
+  // The times word that has a number in front ("ചുവന്ന നേരം ഗുളിക ഒരു നേരം":
+  // recognition can add a stray "നേരം"; the counted one is the real one).
+  const counted = tokens.findIndex((t, i) => isTimesWord(t) && i > 0 && isNumberWord(tokens[i - 1]));
+  const timesIndex = counted !== -1 ? counted : tokens.findIndex(isTimesWord);
   if (timesIndex > 0) {
     const before = tokens[timesIndex - 1];
     if (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n))) {
@@ -245,7 +249,7 @@ function findNextVisit(tokens: string[]): string | null {
   const d = tokens.findIndex((t) => t.startsWith("തീയതി") || t.startsWith("തിയതി"));
   if (d > 0) return `${tokens[d - 1]} ${tokens[d]}`;
   // "അടുത്ത മാസം" — next month.
-  const i = tokens.findIndex((t) => t.startsWith(NEXT_MARKER));
+  const i = tokens.findIndex((t) => NEXT_MARKERS.some((m) => t.startsWith(m)));
   if (i !== -1) {
     const unit = tokens[i + 1];
     if (unit && NEXT_UNITS.some((u) => unit.startsWith(u))) return `${tokens[i]} ${unit}`;
@@ -272,12 +276,21 @@ function markCollisions(medicines: Medicine[]): void {
       if (a.id === b.id) continue;
       if (b.spokenName.includes(a.spokenName) || a.spokenName.includes(b.spokenName)) {
         // Don't overwrite a count/frequency flag; that one is more urgent.
+        // Same name twice with different details ("വെള്ള ഗുളിക രണ്ടു നേരം",
+        // "വേറൊരു വെള്ള ഗുളിക മൂന്നു നേരം"): two tablets. No either/or question,
+        // whose answer would overwrite one with the other; each is asked about
+        // by her name plus what she said about it.
+        if (a.spokenName === b.spokenName) {
+          const detail = a.frequency ?? a.dose;
+          if (detail) a.label = `${a.spokenName} ${detail}`;
+          // She said how often each one is taken: asking "how many times a day?"
+          // about "white tablet, twice a day" again would be silly. Food is still asked.
+          if (a.frequency) a.confirmation = "confirmed";
+          continue;
+        }
         if (!a.ambiguity) {
           a.ambiguity = "name_collision";
-          // Same name twice ("വെള്ള ഗുളിക" morning, "വെള്ള ഗുളിക" night): the
-          // question tells them apart by what she said about each.
-          const same = a.spokenName === b.spokenName;
-          a.collidesWith = same ? [b.spokenName, b.frequency ?? b.dose].filter(Boolean).join(" ") : b.spokenName;
+          a.collidesWith = b.spokenName;
         }
       }
     }
@@ -473,6 +486,13 @@ export function extract(transcript: string): VisitRecord {
     if (clause && !isFiller(clause)) (record.notes ??= []).push(clause);
     return false;
   });
+
+  // "രണ്ടു വെള്ള ഗുളികകൾ തന്നു" (he gave two white tablets) after naming each
+  // one is a summary, not a third tablet.
+  const singular = (n: string) => n.replace(/കൾ$/, "").replace(/കള$/, "");
+  record.medicines = record.medicines.filter(
+    (m) => !(/കൾ$|കള$/.test(m.spokenName) && record.medicines.some((o) => o !== m && o.spokenName === singular(m.spokenName))),
+  );
 
   record.medicines = mergeRepeats(record.medicines);
   markCollisions(record.medicines);

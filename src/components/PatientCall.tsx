@@ -363,7 +363,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             {notes.length > 0 && (
               <div className="animate-rise mt-8 border-t border-rule pt-5">
                 <p className="text-[0.9rem] text-ink-2">
-                  Also said, kept word for word (questions, and anything Orma couldn&apos;t place)
+                  Also said — no tablet Orma could name, so kept word for word
                 </p>
                 <ul className="mt-2 space-y-3">
                   {notes.map((n, i) => (

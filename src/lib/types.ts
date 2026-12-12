@@ -8,6 +8,11 @@ export type Medicine = {
   id: string;
   /** Verbatim, in the language she used. NEVER resolved to a drug name. */
   spokenName: string;
+  /**
+   * How Orma says this tablet in a question when she has two with the same
+   * name: her name plus what she said about it ("വെള്ള ഗുളിക മൂന്നു നേരം").
+   */
+  label?: string;
   /** Verbatim dose as said, e.g. "രണ്ട്". null when she didn't say one. */
   dose: string | null;
   frequency: string | null;
