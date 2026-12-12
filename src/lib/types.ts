@@ -18,6 +18,8 @@ export type Medicine = {
   frequency: string | null;
   /** How long, as she said it: "അഞ്ച് ദിവസത്തേക്ക്" (for five days). */
   duration?: string | null;
+  /** On the list from the last visit and not mentioned this time: Orma asks "stopped, or same as before?". */
+  fromLastVisit?: boolean;
   /** Once a week, or only when needed: not a daily tablet, so no daily reminder. */
   when?: "weekly" | "as_needed";
   status: MedicineStatus;

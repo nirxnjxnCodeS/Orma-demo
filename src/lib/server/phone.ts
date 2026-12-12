@@ -123,7 +123,8 @@ class PhoneSession {
         this.record = out.record;
         this.familyNotified = out.notified;
       } else {
-        this.record = await runVisitFlow(io, hooks);
+        // The record the dashboard sent is the latest visit: tablets she doesn't mention get asked about.
+        this.record = await runVisitFlow(io, hooks, this.ctx.record.medicines.length ? this.ctx.record : null);
         // She said how she feels: the family is told, as for a missed dose.
         this.familyNotified = (this.record.mentions ?? []).length > 0;
       }

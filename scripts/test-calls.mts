@@ -12,6 +12,7 @@
 import { runVisitFlow, runDoseFlow } from "../src/lib/flows";
 import { inLanguage } from "../src/lib/io";
 import { extract } from "../src/lib/extract";
+import { compareVisits } from "../src/lib/changes";
 
 type Ans = (q: string, key: string, attempt: number, turn: number) => string;
 async function call(name: string, lang: "ml" | "en", first: string, answer: Ans, opts: { dose?: any } = {}) {
@@ -232,6 +233,38 @@ await call("dose: empty record", ml, "", always("കഴിച്ചു"), { dose
   if (st !== "വെള്ള ഗുളിക:changed,പിങ്ക് ഗുളിക:stopped,മഞ്ഞ ഗുളിക:new") problems.push(`second visit: ${st}`);
   if (problems.length) failed += 1;
   console.log(`\n${problems.length ? "✗" : "✓"} real test 12 Dec, batch 4: rename, മറ്റന്നാൾ, correction mid-question, second visit`);
+  for (const p of problems) console.log("   PROBLEM:", p);
+}
+
+
+// Second visit (12 Dec question): tablets she doesn't mention are asked about,
+// not dropped; same-colour tablets are compared first with first.
+{
+  const run = async (first: string, reply: Array<[RegExp, string]>, previous: any = null) => {
+    let lastQ = "";
+    const io: any = {
+      mode: "phone",
+      say: async (l: any) => { lastQ = l.ml ?? l.en; },
+      listen: async (k: string) => (k === "utterance" ? first : reply.find(([re]) => re.test(lastQ))?.[1] ?? ""),
+      amplitude: () => 0,
+      stop() {},
+    };
+    return runVisitFlow(io, {}, previous);
+  };
+  const std: Array<[RegExp, string]> = [[/ഭക്ഷണത്തിനു മുൻപാണോ/, "ഭക്ഷണം കഴിഞ്ഞ്"], [/അടുത്ത തവണ എന്നാണ്/, "അടുത്ത മാസം"], [/വേറെ എന്തെങ്കിലും/, "ഇല്ല"]];
+  const problems: string[] = [];
+  const v1 = await run("വെള്ള ഗുളിക രണ്ടു നേരം. പിങ്ക് ഗുളിക രാത്രി. നീല ഗുളിക രാവിലെ.", [[/എത്ര നേരം/, "ഒരു നേരം"], ...std]);
+  const v2 = await run("വെള്ള ഗുളിക ഒരു നേരമാക്കി. പിങ്ക് ഗുളിക നിർത്തി.", [[/നീല ഗുളിക, നിർത്തി ആണോ/, "പഴയതുപോലെ"], [/എത്ര നേരം/, "ഒരു നേരം"], [/നിർത്തി ആണോ/, "നിർത്തി"], ...std], v1);
+  const blue = v2.medicines.find((m: any) => m.spokenName === "നീല ഗുളിക");
+  if (!blue || blue.status !== "continued" || blue.confirmation !== "confirmed") problems.push(`unmentioned blue tablet: ${blue ? blue.status : "dropped"}`);
+  const v3 = await run("വെള്ള ഗുളിക ഒരു നേരം തന്നെ.", [[/നീല ഗുളിക, നിർത്തി ആണോ/, "നിർത്തി"], [/എത്ര നേരം/, "ഒരു നേരം"], ...std], v2);
+  if (v3.medicines.find((m: any) => m.spokenName === "നീല ഗുളിക")?.status !== "stopped") problems.push("blue not stopped when she said so");
+  const a = await run("വെള്ള ഗുളിക രണ്ടു നേരം, വേറൊരു വെള്ള ഗുളിക മൂന്നു നേരം.", std);
+  const b = await run("വെള്ള ഗുളിക രണ്ടു നേരം, വേറൊരു വെള്ള ഗുളിക ഒരു നേരം.", std, a);
+  const kinds = compareVisits(a, b).map((c: any) => c.kind).sort().join(",");
+  if (kinds !== "changed,same") problems.push(`two white tablets compared: ${kinds}`);
+  if (problems.length) failed += 1;
+  console.log(`\n${problems.length ? "✗" : "✓"} second visit: unmentioned tablets asked about; same-colour tablets compared in order`);
   for (const p of problems) console.log("   PROBLEM:", p);
 }
 
