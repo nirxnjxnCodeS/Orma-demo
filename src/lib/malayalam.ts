@@ -15,6 +15,7 @@ export const MEDICINE_HEADS = [
   "ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ",
   // Not every medicine is a tablet (test phrases, 12 Dec 2026).
   "സിറപ്പ", "സിറപ്", "ഇഞ്ചക്ഷൻ", "ഇൻജക്ഷൻ", "ഇൻസുലിൻ", "syrup", "injection", "insulin",
+  "തുള്ളിമരുന്ന", "medicine",
 ];
 
 /** Number words → numeric value. "പകുതി" (half) is a dose, not a count. */
@@ -27,6 +28,8 @@ export const NUMBER_WORDS: Record<string, number> = {
   "മൂന്നു": 3,
   "നാല്": 4,
   "നാലു": 4,
+  "അഞ്ച്": 5,
+  "അഞ്ചു": 5,
   // Speech-to-text often writes the number as a digit.
   "1": 1,
   "2": 2,
@@ -66,6 +69,7 @@ export const STATUS_STEMS: ReadonlyArray<{
   { stem: "കൂട്ട", status: "changed" },         // koott- : increased
   { stem: "കുറ", status: "changed" },           // kur- : reduced
   { stem: "ചേഞ്ച", status: "changed" },         // "change", said in English
+  { stem: "ആക്കി", status: "changed" },         // aakki : made it (half, morning, before food)
   { stem: "change", status: "changed" },
 ];
 
@@ -100,7 +104,10 @@ export const NOTHING_MORE = ["ഇല്ല", "ഒന്നുമില്ല", "
 export const FOOD_PHRASES = ["ഭക്ഷണം കഴിഞ്ഞ്", "ഭക്ഷണത്തിനു മുൻപ്"];
 
 /** Tests the doctor ordered. */
-export const TEST_MARKERS = ["ടെസ്റ്റ", "പരിശോധന", "സ്കാൻ", "test", "scan"];
+export const TEST_MARKERS = [
+  "ടെസ്റ്റ", "പരിശോധന", "സ്കാൻ", "test", "scan",
+  "എക്സറേ", "എക്സ്റേ", "ഇസിജി", "ഇ.സി.ജി", "ecg", "x-ray", "xray", "നോക്കല",
+];
 
 /** "അടുത്ത <unit>" — next month / week / time. Vague by design: needs confirming. */
 export const NEXT_MARKER = "അടുത്ത";
@@ -209,3 +216,16 @@ export function isFiller(text: string): boolean {
     "yes", "no", "ok", "okay", "hmm", "i don't know", "dont know", "i dont know", "not sure",
   ].includes(t);
 }
+
+/** A colour said on its own, or with "and": "വെള്ളയും" → "വെള്ള", "പിങ്കും" → "പിങ്ക്". */
+export function colourOf(token: string): string | null {
+  if (COLOURS.includes(token)) return token;
+  const base = token.replace(/(യും|ും)$/, "");
+  if (base === token) return null;
+  if (COLOURS.includes(base)) return base;
+  if (COLOURS.includes(`${base}്`)) return `${base}്`;
+  return null;
+}
+
+/** Words that point at a tablet without naming it: "ഈ capsule" (this), "ആ ഗുളിക" (that). */
+export const POINTERS = ["ഈ", "ആ"];
