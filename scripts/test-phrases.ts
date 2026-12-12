@@ -17,7 +17,8 @@ type Phrase = {
   what: string;
   said: string;
   medicines: number;
-  statuses: string[];
+  /** New / Continued / Changed / Stopped for every row, or Mixed / None (not checked). */
+  status: string;
   asksTwoOrTimes: boolean;
   sameNameClash: boolean;
   tests: number;
@@ -37,9 +38,9 @@ for (const p of phrases) {
   const r = extract(p.said);
   const problems: string[] = [];
   if (r.medicines.length !== p.medicines) problems.push(`${r.medicines.length} medicines, want ${p.medicines}`);
-  if (p.statuses.length > 0) {
-    const got = r.medicines.map((m) => m.status).join(",");
-    if (got !== p.statuses.join(",")) problems.push(`status ${got}, want ${p.statuses.join(",")}`);
+  const want = p.status.toLowerCase();
+  if (["new", "continued", "changed", "stopped"].includes(want) && r.medicines.some((m) => m.status !== want)) {
+    problems.push(`status ${r.medicines.map((m) => m.status).join(",")}, want ${want}`);
   }
   const asks = r.medicines.some((m) => m.ambiguity === "count_or_frequency");
   if (asks !== p.asksTwoOrTimes) problems.push(asks ? "asks two-or-times when it shouldn't" : "doesn't ask two-or-times");

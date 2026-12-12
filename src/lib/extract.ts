@@ -32,6 +32,8 @@ import {
   isTimesWord,
   isFiller,
   mentionsSymptom,
+  colourOf,
+  POINTERS,
   AFTER_MARKER,
   SPAN_UNITS,
   dominantLanguage,
@@ -54,7 +56,7 @@ function sentences(text: string): string[] {
 /** A sentence's comma-separated clauses. */
 function clauses(sentence: string): string[] {
   return sentence
-    .split(",")
+    .split(/[,:]/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -83,10 +85,12 @@ function medicineSegments(tokens: string[]): string[][] {
     const before = tokens[h - 1];
     const beforeIsNumber =
       before !== undefined &&
-      (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n)) || before.startsWith(HALF));
-    // "പുതിയ മരുന്ന് ഒരു ഗുളിക": a number between two heads is the dose of
-    // the first ("new medicine, one tablet"), not a second medicine.
-    if (beforeIsNumber && h - 2 === heads[k - 1]) continue;
+      (Object.keys(NUMBER_WORDS).some((n) => before.startsWith(n)) || before.startsWith(HALF) || isHalf(before));
+    // "പുതിയ മരുന്ന് ഒരു ഗുളിക", "വെള്ള ഗുളിക അര ഗുളിക": a number between two
+    // heads is the dose of the first, not a second medicine. Unless the first
+    // ends in "-ും" (and): "ഒരു ഗുളികയും ഒരു സിറപ്പും" is two.
+    const listed = tokens[heads[k - 1]].endsWith("ും");
+    if (beforeIsNumber && h - 2 === heads[k - 1] && !listed) continue;
     const start = h - 1 > heads[k - 1] && !beforeIsNumber ? h - 1 : h;
     starts.push(start);
   }
@@ -114,9 +118,10 @@ function findName(tokens: string[]): string | null {
     const head = MEDICINE_HEADS.find((h) => tokens[i].startsWith(h));
     if (!head) continue;
     const modifier = i > 0 ? tokens[i - 1] : null;
-    // A number in front of the head is a dose, not part of the name.
+    // A number in front of the head is a dose, not part of the name; "ഈ"/"ആ"
+    // (this/that) only point at it.
     const modifierIsNumber =
-      modifier !== null && (modifier in NUMBER_WORDS || isHalf(modifier));
+      modifier !== null && (modifier in NUMBER_WORDS || isHalf(modifier) || POINTERS.includes(modifier));
     return modifierIsNumber || modifier === null ? tokens[i] : `${modifier} ${tokens[i]}`;
   }
   return null;
@@ -168,9 +173,10 @@ function readDose(tokens: string[], name: string | null): DoseReading {
     } else if (remainder.startsWith(COUNT_MARKER)) {
       dose = token;
     } else if (remainder === "" || remainder === "്") {
-      // Bare number. Could be either. Flag it.
+      // Bare number. Could be either. Flag it. Except "ഒരു", which is also
+      // "a": "ഒരു വെള്ള ഗുളിക" is "a white tablet", not a question.
       dose = token;
-      ambiguous = true;
+      if (token !== "ഒരു") ambiguous = true;
     }
   }
 
@@ -228,6 +234,9 @@ function findTests(tokens: string[]): string[] {
 }
 
 function findNextVisit(tokens: string[]): string | null {
+  // "പത്താം തീയതി" (the tenth): a date she said, kept as said.
+  const d = tokens.findIndex((t) => t.startsWith("തീയതി") || t.startsWith("തിയതി"));
+  if (d > 0) return `${tokens[d - 1]} ${tokens[d]}`;
   // "അടുത്ത മാസം" — next month.
   const i = tokens.findIndex((t) => t.startsWith(NEXT_MARKER));
   if (i !== -1) {
@@ -258,7 +267,10 @@ function markCollisions(medicines: Medicine[]): void {
         // Don't overwrite a count/frequency flag; that one is more urgent.
         if (!a.ambiguity) {
           a.ambiguity = "name_collision";
-          a.collidesWith = b.spokenName;
+          // Same name twice ("വെള്ള ഗുളിക" morning, "വെള്ള ഗുളിക" night): the
+          // question tells them apart by what she said about each.
+          const same = a.spokenName === b.spokenName;
+          a.collidesWith = same ? [b.spokenName, b.frequency ?? b.dose].filter(Boolean).join(" ") : b.spokenName;
         }
       }
     }
@@ -277,6 +289,9 @@ export function extract(transcript: string): VisitRecord {
   };
 
   let index = 0;
+  const bareClause = new Map<Medicine, string>();
+  // Named in a list ("ഗുളികയും സിറപ്പും"): two things, even with no details yet.
+  const listedRows = new Set<Medicine>();
   for (const sentence of sentences(normalizeMl(transcript))) {
     // The medicine the last clause was about: a clause after a comma that names
     // no tablet ("…, നിർത്താൻ പറഞ്ഞു") is still about it.
@@ -284,6 +299,11 @@ export function extract(transcript: string): VisitRecord {
     let lastWas = false;
     // "പച്ച, വെള്ള, പിങ്ക് ഗുളിക": colours waiting for the ഗുളിക they share.
     let colours: string[] = [];
+    // "മൂന്നു ഗുളിക തന്നു: വെള്ള രാവിലെ, പിങ്ക് ഉച്ചയ്ക്ക്": a count of tablets,
+    // then each one by colour. The colour clauses become the rows.
+    let group: Medicine | null = null;
+    // "dose കൂട്ടി, ഇനി രണ്ട് tablet": a change said before the tablet it's about.
+    let pending: Medicine["status"] | null = null;
 
     for (const clause of clauses(sentence)) {
       const sentenceTokens = tokenize(clause);
@@ -322,8 +342,39 @@ export function extract(transcript: string): VisitRecord {
       }
 
       if (segments.length === 0) {
-        if (sentenceTokens.length > 0 && sentenceTokens.length <= 2 && sentenceTokens.every((t) => COLOURS.includes(t))) {
+        if (sentenceTokens.length > 0 && sentenceTokens.length <= 2 && sentenceTokens.every((t) => COLOURS.includes(t)) && !group) {
           colours.push(...sentenceTokens);
+          continue;
+        }
+        const named = sentenceTokens.map(colourOf).filter((c): c is string => Boolean(c));
+        if (group && named.length > 0) {
+          const rest = sentenceTokens.filter((t) => !colourOf(t));
+          const reading = readDose(rest, null);
+          const timing = findTiming(clause);
+          const food = findFood(clause);
+          const status = findStatus(clause) !== "new" ? findStatus(clause) : group.status;
+          for (const c of named) {
+            index += 1;
+            const row: Medicine = {
+              id: `m${index}`,
+              spokenName: `${c} ${group.spokenName}`,
+              dose: status === "stopped" ? null : reading.dose,
+              frequency: reading.frequency ?? timing,
+              status,
+              confirmation: "unconfirmed",
+              reasks: 0,
+              food: food?.food ?? null,
+              foodKind: food?.kind ?? null,
+              foodConfirmation: "unconfirmed",
+              foodReasks: 0,
+            };
+            record.medicines.push(row);
+          }
+          record.medicines = record.medicines.filter((m) => m !== group);
+          continue;
+        }
+        if (!last && findStatus(clause) !== "new") {
+          pending = findStatus(clause);
           continue;
         }
         const used = last ? attach(last, sentenceTokens, clause, lastWas) : false;
@@ -336,15 +387,26 @@ export function extract(transcript: string): VisitRecord {
 
       for (const tokens of segments) {
         const segment = tokens.join(" ");
-        const name = findName(tokens)!;
+        let name = findName(tokens)!;
+        // "നീലയും ചുവപ്പും ഗുളിക": colours joined by "-ും" (and) share the
+        // tablet word. Each becomes its own row; "-ും" is dropped from the name.
+        const ti = tokens.findIndex(isHead);
+        const mod = tokens[ti - 1];
+        const modColour = mod ? colourOf(mod) : null;
+        if (modColour && mod !== modColour) {
+          for (let j = ti - 2; j >= 0 && colourOf(tokens[j]); j -= 1) colours.unshift(colourOf(tokens[j])!);
+          name = `${modColour} ${tokens[ti]}`;
+        }
+        // "ഗുളികയും സിറപ്പും" (a tablet and a syrup): the name without "and".
+        const listed = /ും$/.test(name);
+        name = withoutAnd(name);
         const status = findStatus(segment);
         const reading = readDose(tokens, name);
         const timing = findTiming(segment);
         const food = findFood(segment);
-        // A bare number with a time of day ("ഒരു വെള്ള ഗുളിക രാത്രി"), or right
-        // before the tablet word ("ഒരു ഗുളിക"), is a count: "a tablet at night".
+        // A number right before the tablet word ("രണ്ട് ഗുളിക") is a count.
         const before = tokens[tokens.findIndex(isHead) - 1];
-        const ambiguous = reading.ambiguous && !timing && !(isNumberWord(before) && before === reading.dose);
+        const ambiguous = reading.ambiguous && !(isNumberWord(before) && before === reading.dose);
 
         const make = (spokenName: string): Medicine => {
           index += 1;
@@ -375,10 +437,32 @@ export function extract(transcript: string): VisitRecord {
         }
         colours = [];
         last = make(name);
+        if (pending && last.status === "new") {
+          last.status = pending;
+          if (pending === "stopped") last.dose = null;
+          pending = null;
+        }
         lastWas = segment.includes(WAS_MARKER);
+        // A bare "ഗുളിക" / "മരുന്ന്" with nothing but a count may be a group
+        // whose colours follow.
+        group = !name.includes(" ") ? last : null;
+        bareClause.set(last, clause);
+        if (listed) listedRows.add(last);
       }
     }
   }
+
+  // "മരുന്ന് തന്നു" (gave medicine), "അഞ്ച് ഗുളിക തന്നു" (gave five tablets):
+  // a bare tablet word with nothing about it is not a row. Her words become a
+  // note, and Orma asks which tablets.
+  record.medicines = record.medicines.filter((m) => {
+    const bare = !m.spokenName.includes(" ") && isHead(m.spokenName) && !listedRows.has(m);
+    const says = m.frequency || m.foodKind || m.status !== "new" || (m.dose && !isNumberWord(m.dose));
+    if (!bare || says) return true;
+    const clause = bareClause.get(m);
+    if (clause && !isFiller(clause)) (record.notes ??= []).push(clause);
+    return false;
+  });
 
   record.medicines = mergeRepeats(record.medicines);
   markCollisions(record.medicines);
@@ -397,6 +481,14 @@ function attach(m: Medicine, tokens: string[], clause: string, wasBefore: boolea
   const timing = findTiming(clause);
   const food = findFood(clause);
   if (status === "new" && !dose && !frequency && !timing && !food) return false;
+
+  // "ഇനി ഒരു നേരം മതി, മുൻപ് രണ്ടു നേരം ആയിരുന്നു": the later clause is the old value.
+  if (clause.includes(WAS_MARKER) && !wasBefore && status !== "stopped") {
+    m.status = "changed";
+    m.previousDose = dose ?? m.previousDose ?? null;
+    m.ambiguity = undefined;
+    return true;
+  }
 
   if (status === "stopped") {
     m.status = "stopped";
@@ -462,4 +554,9 @@ function mergeRepeats(medicines: Medicine[]): Medicine[] {
   }
   // Ids stay in order so the questions run as she said them.
   return out.map((m, i) => ({ ...m, id: `m${i + 1}` }));
+}
+
+/** "ഗുളികയും" → "ഗുളിക", "സിറപ്പും" → "സിറപ്പ്": the word without "-ും" (and). */
+function withoutAnd(name: string): string {
+  return name.replace(/യും$/, "").replace(/ും$/, "്");
 }

@@ -97,11 +97,14 @@ export function questionFor(medicine: Medicine): Question {
   }
 
   if (medicine.ambiguity === "name_collision" && medicine.collidesWith) {
+    // Same name twice: say each with its own timing so the question makes sense.
+    const sameName = medicine.collidesWith.startsWith(medicine.spokenName);
+    const self = sameName ? [name, medicine.frequency ?? medicine.dose].filter(Boolean).join(" ") : name;
     return {
       kind: "medicine",
       medicineId: medicine.id,
-      ml: fill(STRINGS.confirm.nameCollision.ml, { nameA: name, nameB: medicine.collidesWith }),
-      en: fill(STRINGS.confirm.nameCollision.en, { nameA: name, nameB: medicine.collidesWith }),
+      ml: fill(STRINGS.confirm.nameCollision.ml, { nameA: sameName ? [medicine.spokenName, medicine.frequency ?? medicine.dose].filter(Boolean).join(" ") : name, nameB: medicine.collidesWith }),
+      en: fill(STRINGS.confirm.nameCollision.en, { nameA: self, nameB: medicine.collidesWith }),
     };
   }
 
