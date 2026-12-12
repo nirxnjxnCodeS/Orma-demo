@@ -11,7 +11,11 @@
 
 /** Head nouns that mark a token group as a medicine. */
 /** Stems, not whole words: Malayalam suffixes attach directly ("ഗുളികയും"). */
-export const MEDICINE_HEADS = ["ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ"];
+export const MEDICINE_HEADS = [
+  "ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ",
+  // Not every medicine is a tablet (test phrases, 12 Dec 2026).
+  "സിറപ്പ", "സിറപ്", "ഇഞ്ചക്ഷൻ", "ഇൻജക്ഷൻ", "ഇൻസുലിൻ", "syrup", "injection", "insulin",
+];
 
 /** Number words → numeric value. "പകുതി" (half) is a dose, not a count. */
 export const NUMBER_WORDS: Record<string, number> = {
@@ -37,12 +41,16 @@ export const isHalf = (token: string) => token === "അര" || token.startsWith(
 
 /** "…നേരം" marks a frequency: how many times a day. */
 export const TIMES_MARKER = "നേരം";
+/** "പ്രാവശ്യം" (times) is said for the same thing: "രണ്ട് പ്രാവശ്യം". */
+export const TIMES_MARKERS = [TIMES_MARKER, "പ്രാവശ്യ"];
+export const isTimesWord = (token: string) => TIMES_MARKERS.some((m) => token.startsWith(m));
 
 /** "…എണ്ണം" marks a count: how many tablets. */
 export const COUNT_MARKER = "എണ്ണം";
 
 /** After a number the same marker is written as a vowel sign: "രണ്ടെണ്ണം". */
-export const isCount = (token: string) => token.includes(COUNT_MARKER) || token.includes("െണ്ണം");
+export const isCount = (token: string) =>
+  token.includes(COUNT_MARKER) || token.includes("െണ്ണം") || token.includes("െണ്ണമ"); // "രണ്ടെണ്ണമാക്കി": made it two
 
 /** Stems that set a medicine's status. Order matters: first match wins. */
 export const STATUS_STEMS: ReadonlyArray<{
@@ -62,7 +70,24 @@ export const STATUS_STEMS: ReadonlyArray<{
 ];
 
 /** Time-of-day words, kept verbatim in the record when present. */
-export const TIME_OF_DAY = ["രാവിലെ", "ഉച്ചയ്ക്ക്", "രാത്രി", "വൈകിട്ട്"];
+export const TIME_OF_DAY = [
+  "രാവിലെ", "ഉച്ചയ്ക്ക്", "രാത്രി", "വൈകിട്ട്", "വൈകുന്നേര",
+  // Said in English inside Malayalam: "morning ഉം night ഉം".
+  "morning", "afternoon", "evening", "night",
+];
+
+/** Tablet colours, for "പച്ച, വെള്ള, പിങ്ക് ഗുളിക" (three tablets sharing one ഗുളിക). */
+export const COLOURS = ["വെള്ള", "പിങ്ക്", "മഞ്ഞ", "പച്ച", "നീല", "ചുവപ്പ്", "ചുവന്ന", "കറുപ്പ്", "ഓറഞ്ച്", "ബ്രൗൺ"];
+
+/**
+ * "ഇനി കഴിക്കണ്ട" / "ഇനി വേണ്ട": no need to take it any more. Only with "ഇനി"
+ * (any more): alone, "കഴിക്കേണ്ട ഗുളിക" means "the tablet to take".
+ */
+export const ANY_MORE = "ഇനി";
+export const STOP_WORDS = ["കഴിക്കണ്ട", "കഴിക്കേണ്ട", "വേണ്ട"];
+
+/** A clause that says the earlier value was the old one: "രാവിലെ ആയിരുന്നു" (was morning). */
+export const WAS_MARKER = "ആയിരുന്നു";
 
 /** Answers to "before or after food?". Stems, so suffixes still match. */
 export const FOOD_BEFORE = ["മുൻപ", "മുമ്പ", "മുന്പ", "മുന്നെ", "മുന്നേ"];
@@ -79,7 +104,11 @@ export const TEST_MARKERS = ["ടെസ്റ്റ", "പരിശോധന", "
 
 /** "അടുത്ത <unit>" — next month / week / time. Vague by design: needs confirming. */
 export const NEXT_MARKER = "അടുത്ത";
-export const NEXT_UNITS = ["മാസം", "ആഴ്ച", "തവണ", "ദിവസം"];
+export const NEXT_UNITS = [
+  "മാസം", "ആഴ്ച", "തവണ", "ദിവസം",
+  // Weekdays as stems: "അടുത്ത തിങ്കളാഴ്ച" (next Monday).
+  "ഞായറ", "തിങ്കള", "ചൊവ്വ", "ബുധന", "വ്യാഴ", "വെള്ളിയ", "ശനിയ",
+];
 
 /** "രണ്ടാഴ്ച കഴിഞ്ഞ്" — after two weeks. Only counts when a time unit comes first. */
 export const AFTER_MARKER = "കഴിഞ്ഞ";
