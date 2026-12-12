@@ -12,7 +12,7 @@
  */
 
 import { emptyRecord, type Medicine, type VisitRecord } from "./types";
-import { isFiller, mentionsSymptom } from "./malayalam";
+import { isFiller, mentionsSymptom, whenKind } from "./malayalam";
 
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -26,6 +26,10 @@ const HEADS = [
   "syrup", "injection", "injections", "drops", "inhaler", "ointment", "cream", "insulin",
 ];
 const isHead = (t: string | undefined) => t !== undefined && HEADS.includes(t);
+const COLOURS_EN = ["white", "pink", "yellow", "red", "blue", "green", "orange", "brown", "black", "small", "big", "round"];
+/** "the white one", "the pink one": "one" after a colour is the tablet itself. */
+const headAt = (tokens: string[], i: number) =>
+  isHead(tokens[i]) || (tokens[i] === "one" && COLOURS_EN.includes(tokens[i - 1] ?? ""));
 
 const DETERMINERS = ["the", "a", "an", "my", "her", "his", "that", "this", "your"];
 
@@ -176,7 +180,7 @@ function namedAt(tokens: string[]): Set<number> {
  * previous medicine.
  */
 function segmentsEn(tokens: string[], named: Set<number> = new Set()): string[][] {
-  const heads = tokens.map((t, i) => (isHead(t) || named.has(i) ? i : -1)).filter((i) => i >= 0);
+  const heads = tokens.map((t, i) => (headAt(tokens, i) || named.has(i) ? i : -1)).filter((i) => i >= 0);
   if (heads.length === 0) return [];
   const starts = heads.map((h, k) => {
     const floor = k === 0 ? 0 : heads[k - 1] + 1;
@@ -193,11 +197,14 @@ function segmentsEn(tokens: string[], named: Set<number> = new Set()): string[][
 
 function nameAndDose(tokens: string[]): { name: string; dose: string | null; ambiguous: boolean } | null {
   const named = namedAt(tokens);
-  const h = tokens.findIndex((t, i) => isHead(t) || named.has(i));
+  const h = tokens.findIndex((t, i) => headAt(tokens, i) || named.has(i));
   if (h === -1) return null;
   if (named.has(h)) {
+    // "Dolo 650", "amlodipine 5 mg": the strength is part of the name as she said it.
     const unit = /^(mg|mcg|ml|units?)$/.test(tokens[h + 2] ?? "") ? ` ${tokens[h + 2]}` : "";
-    return { name: tokens[h], dose: `${tokens[h + 1]}${unit}`, ambiguous: false };
+    const count = tokens[h - 1];
+    const dose = count && (count in NUMBERS || isHalf(count)) ? count : null;
+    return { name: `${tokens[h]} ${tokens[h + 1]}${unit}`, dose, ambiguous: false };
   }
   const mods: string[] = [];
   let dose: string | null = null;
@@ -271,6 +278,15 @@ export function extractEnglish(transcript: string): VisitRecord {
       };
       if (status === "changed") medicine.previousDose = null;
       if (read.ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
+      // "when fever comes", "once a week": not a daily tablet.
+      const when = whenKind(seg.join(" "));
+      if (when && status !== "stopped") {
+        medicine.when = when;
+        const m = seg.join(" ").match(/(when [a-z ]+|as needed|if needed|only when [a-z ]+|once a week|every week|weekly)/);
+        medicine.frequency = m ? m[0].trim() : medicine.frequency;
+        medicine.confirmation = "confirmed";
+        medicine.ambiguity = undefined;
+      }
       if (/ (not|don't|dont|didn't|didnt|never|no need to) ([a-z']+ ){0,3}(stop|discontinue)/.test(` ${seg.join(" ")} `)) medicine.ambiguity = "stop_or_continue";
       record.medicines.push(medicine);
     }
