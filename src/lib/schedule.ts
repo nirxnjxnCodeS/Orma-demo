@@ -42,6 +42,7 @@ const TIME_WORDS: Array<[string, Slot]> = [
   ["evening", "night"],
   ["night", "night"],
   ["bedtime", "night"],
+  ["ഉറങ്ങ", "night"],
   ["ഉച്ച", "afternoon"],
   ["രാത്രി", "night"],
   ["വൈകിട്ട", "night"],
@@ -90,7 +91,7 @@ export function slotsFor(m: Medicine): Slot[] | null {
 }
 
 export function remindersFor(m: Medicine): Reminder[] {
-  if (m.status === "stopped") return [];
+  if (m.status === "stopped" || m.when) return [];
   const slots = slotsFor(m);
   if (!slots) return [];
   const food = m.foodKind ?? null;
@@ -110,7 +111,13 @@ export function buildSchedule(record: VisitRecord): { reminders: Reminder[]; uns
     if (m.status === "stopped") continue;
     const list = remindersFor(m);
     if (list.length === 0) {
-      unscheduled.push({ medicine: m, reason: "How many times a day isn't clear" });
+      const reason =
+        m.when === "weekly"
+          ? "Once a week: no daily reminder"
+          : m.when === "as_needed"
+            ? "Only when needed: no fixed reminder"
+            : "How many times a day isn't clear";
+      unscheduled.push({ medicine: m, reason });
       continue;
     }
     reminders.push(...list);

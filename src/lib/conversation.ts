@@ -27,7 +27,7 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
-import { isFiller, mentionsSymptom } from "./malayalam";
+import { FRACTIONS, TIME_OF_DAY, isFiller, mentionsSymptom, whenKind } from "./malayalam";
 import { extract, stopIsNegated } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
@@ -128,17 +128,18 @@ export function questionFor(medicine: Medicine): Question {
   }
 
   if (medicine.status === "stopped") {
+    // Named first, so she knows which tablet: "പിങ്ക് ഗുളിക, നിർത്തി ആണോ, അതോ മാറ്റി ആണോ?"
     return {
       kind: "medicine",
       medicineId: medicine.id,
-      ml: fill(STRINGS.confirm.nameCollision.ml, {
+      ml: `${medicine.label ?? medicine.spokenName}, ` + fill(STRINGS.confirm.nameCollision.ml, {
         nameA: STRINGS.status.stopped.ml,
         nameB: STRINGS.status.changed.ml,
       }),
       // English names the medicine, so the question stands on its own.
       en: isEnglishText(medicine.spokenName)
         ? `Is ${name} stopped, or changed?`
-        : fill(STRINGS.confirm.nameCollision.en, {
+        : `${medicine.spokenName}: ` + fill(STRINGS.confirm.nameCollision.en, {
             nameA: STRINGS.status.stopped.en.toLowerCase(),
             nameB: STRINGS.status.changed.en.toLowerCase(),
           }),
@@ -205,7 +206,10 @@ export function readAnswer(answer: string): Reading {
   const isTimes = (t: string) => t.includes(TIMES_MARKER) || t.startsWith("പ്രാവശ്യ");
   const startsNumber = (t: string | undefined) => t !== undefined && Object.keys(NUMBER_WORDS).some((n) => t.startsWith(n));
   // The counted one: "ചുവന്ന നേരം ഗുളിക ഒരു നേരം" → "ഒരു നേരം", not the stray "നേരം".
-  const countedTimes = tokens.findIndex((t, i) => isTimes(t) && (startsNumber(t) || startsNumber(tokens[i - 1])));
+  // With a correction ("രണ്ടു നേരം, അല്ല അല്ല മൂന്നു നേരം") the last one counts.
+  const countedAll = tokens.map((t, i) => (isTimes(t) && (startsNumber(t) || startsNumber(tokens[i - 1])) ? i : -1)).filter((i) => i >= 0);
+  const corrected = /(അല്ല|സോറി|sorry)/i.test(text);
+  const countedTimes = countedAll.length ? (corrected ? countedAll[countedAll.length - 1] : countedAll[0]) : -1;
   const timesIndex = countedTimes !== -1 ? countedTimes : tokens.findIndex(isTimes);
   if (timesIndex !== -1) {
     const token = tokens[timesIndex];
@@ -217,6 +221,17 @@ export function readAnswer(answer: string): Reading {
     }
     return { kind: "frequency", value: token };
   }
+
+  // "ആഴ്ചയിൽ ഒരിക്കൽ" (once a week), "വേദന ഉള്ളപ്പോൾ" (when there's pain): her words.
+  if (timesIndex === -1 && whenKind(text)) return { kind: "frequency", value: text.replace(/[.!?]+$/, "") };
+  // "രാവിലെയും രാത്രിയും" (morning and night): times of day answer "how many times?".
+  if (timesIndex === -1) {
+    const times = tokens.filter((t) => TIME_OF_DAY.some((w) => t.startsWith(w)));
+    if (times.length > 0) return { kind: "frequency", value: times.join(" ") };
+  }
+  // "ഒന്നര" (one and a half): a count.
+  const fraction = tokens.find((t) => FRACTIONS.includes(t));
+  if (fraction) return { kind: "count", value: fraction };
 
   // Count: a number carrying "എണ്ണം", or sitting next to a medicine head noun.
   const countToken = tokens.find(isCount);
@@ -320,6 +335,7 @@ export function applyAnswer(
     switch (reading.kind) {
       case "frequency":
         updated.frequency = reading.value;
+        if (reading.value && whenKind(reading.value)) updated.when = whenKind(reading.value)!;
         // The bare number was a frequency after all, so it was never a dose.
         if (m.ambiguity === "count_or_frequency") updated.dose = null;
         break;
@@ -392,8 +408,8 @@ export function recapLines(record: VisitRecord): Array<{ ml: string; en: string 
       continue;
     }
     lines.push({
-      ml: join([m.spokenName, m.dose, m.frequency, food?.ml, status?.ml, unsure?.ml]),
-      en: join([m.spokenName, m.dose, m.frequency, food?.en, status?.en.toLowerCase(), unsure?.en.toLowerCase()]),
+      ml: join([m.spokenName, m.dose, m.frequency, m.duration, food?.ml, status?.ml, unsure?.ml]),
+      en: join([m.spokenName, m.dose, m.frequency, m.duration, food?.en, status?.en.toLowerCase(), unsure?.en.toLowerCase()]),
     });
   }
 

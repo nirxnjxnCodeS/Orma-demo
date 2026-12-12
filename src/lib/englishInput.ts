@@ -294,6 +294,7 @@ export function readAnswerEn(answer: string): Reading {
 
   const freq = findFrequencyEn(tokens);
   if (freq) return { kind: "frequency", value: freq };
+  if (/(once a week|weekly|every week|when needed|as needed|if needed|only when)/.test(text)) return { kind: "frequency", value: said };
 
   // "two tablets", "one pill", "half".
   const n = tokens.findIndex((t) => isNumber(t) || isHalf(t));

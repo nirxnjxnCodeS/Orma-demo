@@ -111,7 +111,7 @@ export function MedicineCard({
 }
 
 function Details({ m, inline = false }: { m: Medicine; inline?: boolean }) {
-  const amount = [m.dose, m.frequency].filter(Boolean).join(" · ");
+  const amount = [m.dose, m.frequency, m.duration].filter(Boolean).join(" · ");
   const food = m.foodKind === "before" ? "Before food" : m.foodKind === "after" ? "After food" : null;
   const foodUnclear = !m.foodKind && (m.foodReasks ?? 0) >= 2;
   const times = reminderSummary(m)?.split(", ") ?? [];

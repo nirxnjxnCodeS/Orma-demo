@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
-import { isFiller } from "./malayalam";
+import { isFiller, isRepeatRequest } from "./malayalam";
 import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
@@ -281,7 +281,13 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           }
 
           await io.say({ ml: q.ml, en: q.en });
-          const answer = await io.listen(key, attempt);
+          let answer = await io.listen(key, attempt);
+          // "ഒന്നുകൂടി പറയാമോ?", "മനസ്സിലായില്ല": she wants the question again. Repeat
+          // it without using up one of her two tries, and don't keep it as a note.
+          for (let again = 0; again < 2 && isRepeatRequest(answer); again += 1) {
+            await io.say({ ml: q.ml, en: q.en });
+            answer = await io.listen(key, attempt);
+          }
 
           const result = applyAnswer(draft, q, answer);
           draft = result.record;
@@ -425,21 +431,21 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         for (const m of current.medicines.filter((x) => x.status === status)) {
           const label = STRINGS.status[status === "continued" ? "same" : status];
           await io.say({
-            ml: `${m.spokenName} — ${label.ml}`,
-            en: `${m.spokenName} — ${label.en}`,
+            ml: `${m.spokenName}, ${label.ml}.`,
+            en: `${m.spokenName}, ${label.en.toLowerCase()}.`,
           });
         }
       }
       for (const m of current.medicines.filter((x) => x.confirmation !== "confirmed")) {
         await io.say({
-          ml: `${m.spokenName} — ${STRINGS.confirmation.unconfirmed.ml}`,
-          en: `${m.spokenName} — ${STRINGS.confirmation.unconfirmed.en}`,
+          ml: `${m.spokenName}, ${STRINGS.confirmation.unconfirmed.ml}.`,
+          en: `${m.spokenName}, ${STRINGS.confirmation.unconfirmed.en.toLowerCase()}.`,
         });
       }
       if (current.nextVisit) {
         await io.say({
-          ml: `${STRINGS.record.nextVisit.ml} — ${current.nextVisit}`,
-          en: `${STRINGS.record.nextVisit.en} — ${current.nextVisit}`,
+          ml: `${STRINGS.record.nextVisit.ml}, ${current.nextVisit}`,
+          en: `${STRINGS.record.nextVisit.en}, ${current.nextVisit}`,
         });
       }
       setPhase("SUMMARY");

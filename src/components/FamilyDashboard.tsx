@@ -448,7 +448,7 @@ function ChangeRow({ c, index }: { c: Change; index: number }) {
 }
 
 function amount(m: Change["medicine"]) {
-  return [m.dose, m.frequency].filter(Boolean).join(" · ");
+  return [m.dose, m.frequency, m.duration].filter(Boolean).join(" · ");
 }
 
 function fmtDay(ms: number) {

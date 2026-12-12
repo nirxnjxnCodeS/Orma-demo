@@ -10,7 +10,7 @@
  */
 
 import { STRINGS } from "@/strings";
-import { isFiller } from "./malayalam";
+import { isFiller, isRepeatRequest } from "./malayalam";
 import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { referTo, tookItEn } from "./englishInput";
@@ -130,7 +130,13 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
       }
 
       await io.say({ ml: q.ml, en: q.en });
-      const answer = await io.listen(key, attempt);
+      let answer = await io.listen(key, attempt);
+      // "ഒന്നുകൂടി പറയാമോ?", "മനസ്സിലായില്ല": she wants the question again. Repeat
+      // it without using up one of her two tries, and don't keep it as a note.
+      for (let again = 0; again < 2 && isRepeatRequest(answer); again += 1) {
+        await io.say({ ml: q.ml, en: q.en });
+        answer = await io.listen(key, attempt);
+      }
 
       const result = applyAnswer(draft, q, answer);
       draft = result.record;

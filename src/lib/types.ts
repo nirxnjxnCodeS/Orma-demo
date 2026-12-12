@@ -16,6 +16,10 @@ export type Medicine = {
   /** Verbatim dose as said, e.g. "രണ്ട്". null when she didn't say one. */
   dose: string | null;
   frequency: string | null;
+  /** How long, as she said it: "അഞ്ച് ദിവസത്തേക്ക്" (for five days). */
+  duration?: string | null;
+  /** Once a week, or only when needed: not a daily tablet, so no daily reminder. */
+  when?: "weekly" | "as_needed";
   status: MedicineStatus;
   /** Only when status is "changed": what it was before. */
   previousDose?: string | null;

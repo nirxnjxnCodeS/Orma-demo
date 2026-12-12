@@ -137,5 +137,53 @@ await call("dose: empty record", ml, "", always("കഴിച്ചു"), { dose
   for (const p of problems) console.log("   PROBLEM:", p);
 }
 
+
+// Real test (12 Dec): six medicines in one breath: one and a half, before sleep,
+// weekly, only when in pain, a 5-day antibiotic, insulin in units; plus "repeat
+// that", "OK", a correction, and "morning and night" as an answer.
+{
+  let lastQ = "";
+  const used = new Map<string, number>();
+  const reply: Array<[RegExp, string[]]> = [
+    [/വെള്ള.*എത്ര നേരം/, ["ഒന്നര രാവിലെ ഭക്ഷണം കഴിഞ്ഞു."]],
+    [/പിങ്ക്.*എത്ര നേരം/, ["ആ ഓക്കേ", "ഒരു നേരം."]],
+    [/പിങ്ക്.*ഭക്ഷണത്തിനു മുൻപാണോ/, ["എന്താ മനസ്സിലായില്ലേ?", "ഭക്ഷണം കഴിഞ്ഞു."]],
+    [/ആന്റിബയോട്ടിക്.*എത്ര നേരം/, ["രണ്ടു നേരം, അല്ല അല്ല മൂന്നു നേരം."]],
+    [/ഭക്ഷണത്തിനു മുൻപാണോ/, ["ഭക്ഷണത്തിന് മുന്നേ"]],
+    [/എത്ര നേരം/, ["രാവിലെയും രാത്രിയും."]],
+    [/അടുത്ത തവണ എന്നാണ്/, ["അടുത്ത ആഴ്ച."]],
+    [/വേറെ എന്തെങ്കിലും/, ["വേറെ ഒന്നും പറഞ്ഞില്ല."]],
+  ];
+  const io: any = {
+    mode: "phone",
+    say: async (l: any) => { lastQ = l.ml ?? l.en; },
+    listen: async (key: string) => {
+      if (key === "utterance") return "വെള്ള ഗുളിക ഒന്നര രാവിലെ ഭക്ഷണം കഴിഞ്ഞ് പിങ്ക് ഗുളിക ഉറങ്ങുന്നതിനു മുന്നേ മഞ്ഞ ഗുളിക ആഴ്ചയിൽ ഒരിക്കൽ ഞായറാഴ്ച വേദനക്കുള്ള ഗുളിക വേദന ഉള്ളപ്പോൾ മാത്രം ആന്റിബയോട്ടിക് അഞ്ച് ദിവസത്തേക്ക് മൂന്ന് നേരം ഇൻസുലിൻ പറഞ്ഞ യൂണിറ്റ് രാവിലെ പത്ത് യൂണിറ്റ് സോറി";
+      const hit = reply.find(([re]) => re.test(lastQ));
+      if (!hit) return "";
+      const n = used.get(String(hit[0])) ?? 0;
+      used.set(String(hit[0]), n + 1);
+      return hit[1][Math.min(n, hit[1].length - 1)];
+    },
+    amplitude: () => 0,
+    stop() {},
+  };
+  const r = await runVisitFlow(io);
+  const by = (n: string) => r.medicines.find((m: any) => m.spokenName === n);
+  const problems: string[] = [];
+  if ((r.mentions ?? []).length) problems.push(`false symptom alert: ${r.mentions}`);
+  if (r.medicines.length !== 6) problems.push(`${r.medicines.length} rows, want 6`);
+  if (by("വെള്ള ഗുളിക")?.dose !== "ഒന്നര") problems.push("one and a half lost");
+  if (by("മഞ്ഞ ഗുളിക")?.when !== "weekly") problems.push("weekly not read");
+  if (by("വേദനക്കുള്ള ഗുളിക")?.when !== "as_needed") problems.push("only-when-needed not read");
+  if (by("ആന്റിബയോട്ടിക്")?.frequency !== "മൂന്നു നേരം") problems.push(`correction not taken: ${by("ആന്റിബയോട്ടിക്")?.frequency}`);
+  if (!by("ആന്റിബയോട്ടിക്")?.duration) problems.push("course length lost");
+  if (by("ഇൻസുലിൻ")?.dose !== "പത്ത് യൂണിറ്റ്") problems.push(`insulin dose: ${by("ഇൻസുലിൻ")?.dose}`);
+  if ((r.notes ?? []).some((n: string) => /മനസ്സിലായില്ല|ഓക്കേ/.test(n))) problems.push("repeat request / OK kept as a note");
+  if (problems.length) failed += 1;
+  console.log(`\n${problems.length ? "✗" : "✓"} real test 12 Dec: weekly, when needed, course, units, corrections, repeat requests`);
+  for (const p of problems) console.log("   PROBLEM:", p);
+}
+
 console.log(`\n${failed === 0 ? "All calls held up." : `${failed} call(s) broke.`}`);
 process.exit(failed > 0 ? 1 : 0);
