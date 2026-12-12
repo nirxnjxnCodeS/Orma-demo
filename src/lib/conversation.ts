@@ -27,7 +27,7 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
-import { FRACTIONS, TIME_OF_DAY, isFiller, mentionsSymptom, whenKind } from "./malayalam";
+import { FRACTIONS, TIME_OF_DAY, isFiller, isNegatedTimes, mentionsSymptom, whenKind } from "./malayalam";
 import { extract, stopIsNegated } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
@@ -203,12 +203,16 @@ export function readAnswer(answer: string): Reading {
   if (["പഴയതുപോലെ", "പഴയപോലെ", "തുടര"].some((s) => lower.includes(s))) return { kind: "continued", value: null };
 
   // Frequency: a number carrying, or followed by, the "times" marker.
-  const isTimes = (t: string) => t.includes(TIMES_MARKER) || t.startsWith("പ്രാവശ്യ");
+  const isTimes = (t: string) => (t.includes(TIMES_MARKER) || t.startsWith("നേരമ") || t.startsWith("പ്രാവശ്യ")) && !isNegatedTimes(t);
   const startsNumber = (t: string | undefined) => t !== undefined && Object.keys(NUMBER_WORDS).some((n) => t.startsWith(n));
   // The counted one: "ചുവന്ന നേരം ഗുളിക ഒരു നേരം" → "ഒരു നേരം", not the stray "നേരം".
   // With a correction ("രണ്ടു നേരം, അല്ല അല്ല മൂന്നു നേരം") the last one counts.
   const countedAll = tokens.map((t, i) => (isTimes(t) && (startsNumber(t) || startsNumber(tokens[i - 1])) ? i : -1)).filter((i) => i >= 0);
   const corrected = /(അല്ല|സോറി|sorry)/i.test(text);
+  // Two different numbers with no correction ("രണ്ട് നേരം ഒരു നേരം"): don't guess, ask again.
+  const values = new Set(countedAll.map((i) => (startsNumber(tokens[i]) ? tokens[i] : tokens[i - 1])));
+  const negatedToo = tokens.some((t) => isNegatedTimes(t) && (t.startsWith("നേരമ") || t.includes(TIMES_MARKER)));
+  if (values.size > 1 && !corrected && !negatedToo) return { kind: "unclear", value: null };
   const countedTimes = countedAll.length ? (corrected ? countedAll[countedAll.length - 1] : countedAll[0]) : -1;
   const timesIndex = countedTimes !== -1 ? countedTimes : tokens.findIndex(isTimes);
   if (timesIndex !== -1) {
@@ -253,7 +257,10 @@ export function readAnswer(answer: string): Reading {
 
   // A date-ish answer for the next-visit question.
   const afterSpan = text.includes(AFTER_MARKER) && SPAN_UNITS.some((u) => text.includes(u));
-  if (text.includes(NEXT_MARKER) || text.includes("നെക്സ്റ്റ") || afterSpan || /\d/.test(text)) return { kind: "date", value: text };
+  if (
+    text.includes(NEXT_MARKER) || text.includes("നെക്സ്റ്റ") || afterSpan || /\d/.test(text) ||
+    /(നാളെ|മറ്റന്നാൾ|മറ്റന്നാള്|ഞായറാഴ്ച|തിങ്കളാഴ്ച|ചൊവ്വാഴ്ച|ബുധനാഴ്ച|വ്യാഴാഴ്ച|വെള്ളിയാഴ്ച|ശനിയാഴ്ച|തീയതി|ആഴ്ച|മാസം)/.test(text)
+  ) return { kind: "date", value: text.replace(/[.!?]+$/, "") };
 
   return { kind: "unclear", value: null };
 }
@@ -275,8 +282,13 @@ export function applyAnswer(
 ): ApplyResult {
   if (question.kind === "food") {
     const kind = readFood(answer);
+    // "ഒരു നേരമാ കഴിക്കേണ്ടത്, രണ്ടു നേരമല്ല" said while Orma asks about food:
+    // she is correcting how often. Keep the correction.
+    const often = readAnswer(answer);
+    const fix = often.kind === "frequency" && often.value && /നേരം|നേരമ|പ്രാവശ്യ|times|twice|once/.test(often.value) ? often.value : null;
     const medicines = record.medicines.map((m) => {
       if (m.id !== question.medicineId) return m;
+      if (fix && fix !== m.frequency) m = { ...m, frequency: fix };
       if (!kind) return { ...m, foodReasks: (m.foodReasks ?? 0) + 1 };
       // Her words, verbatim; the kind is only for the English label.
       return { ...m, food: answer.trim(), foodKind: kind, foodConfirmation: "confirmed" as const };
@@ -291,6 +303,26 @@ export function applyAnswer(
   }
 
   const reading = readAnswer(answer);
+
+  // "അത് മഞ്ഞയല്ല, പച്ച ഗുളികയാണ്" (it's not yellow, it's green): she's correcting
+  // the name. Rename the row and ask the same question again with the right name.
+  if (question.kind === "medicine" && /(അല്ല|ല്ല|not|no,)/i.test(answer)) {
+    const named = extract(answer).medicines[0]?.spokenName;
+    const row = record.medicines.find((m) => m.id === question.medicineId);
+    // Only when she names the old one ("മഞ്ഞ…അല്ല") and the new name isn't
+    // another tablet already on the list.
+    const oldWord = row?.spokenName.split(" ")[0] ?? "";
+    if (
+      named && row && named !== row.spokenName && !answer.includes(row.spokenName) &&
+      row.spokenName.includes(" ") && answer.includes(oldWord) &&
+      !record.medicines.some((m) => m.spokenName === named)
+    ) {
+      return {
+        record: { ...record, medicines: record.medicines.map((m) => (m.id === row.id ? { ...m, spokenName: named, label: undefined, confirmation: "unconfirmed" as const } : m)) },
+        outcome: "confirmed",
+      };
+    }
+  }
 
   if (question.kind === "nextVisit") {
     if (reading.kind === "unclear") {

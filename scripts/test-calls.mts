@@ -185,5 +185,55 @@ await call("dose: empty record", ml, "", always("കഴിച്ചു"), { dose
   for (const p of problems) console.log("   PROBLEM:", p);
 }
 
+
+// Real test (12 Dec, batch 4): renaming a tablet ("അത് മഞ്ഞയല്ല, പച്ച ഗുളികയാണ്"),
+// "മറ്റന്നാൾ", a times correction given during the food question, a second
+// visit with "ഒരു നേരമാക്കി".
+{
+  const run = async (first: string, reply: Array<[RegExp, string[]]>) => {
+    let lastQ = "";
+    const used = new Map<string, number>();
+    const io: any = {
+      mode: "phone",
+      say: async (l: any) => { lastQ = l.ml ?? l.en; },
+      listen: async (key: string) => {
+        if (key === "utterance") return first;
+        const hit = reply.find(([re]) => re.test(lastQ));
+        if (!hit) return "";
+        const n = used.get(String(hit[0])) ?? 0;
+        used.set(String(hit[0]), n + 1);
+        return hit[1][Math.min(n, hit[1].length - 1)];
+      },
+      amplitude: () => 0,
+      stop() {},
+    };
+    return runVisitFlow(io);
+  };
+  const problems: string[] = [];
+  const a = await run("മഞ്ഞ ഗുളിക രണ്ടു നേരം കഴിക്കണം.", [
+    [/എത്ര നേരം/, ["അത് മഞ്ഞയല്ല, പച്ച ഗുളികയാണ്.", "രണ്ടു നേരം"]], [/ഭക്ഷണത്തിനു മുൻപാണോ/, ["ഭക്ഷണം കഴിഞ്ഞ്"]],
+    [/അടുത്ത തവണ എന്നാണ്/, ["മറ്റന്നാൾ"]], [/വേറെ എന്തെങ്കിലും/, ["ഇല്ല"]],
+  ]);
+  if (a.medicines[0]?.spokenName !== "പച്ച ഗുളിക") problems.push(`not renamed: ${a.medicines[0]?.spokenName}`);
+  if (a.nextVisitRaw !== "മറ്റന്നാൾ") problems.push(`day after tomorrow: ${a.nextVisitRaw}`);
+  const b = await run("വെള്ള ഗുളിക രണ്ടു നേരം പിങ്ക് ഗുളിക രാത്രി", [
+    [/വെള്ള.*എത്ര നേരം/, ["രണ്ടു നേരം."]], [/വെള്ള.*ഭക്ഷണത്തിനു മുൻപാണോ/, ["ഭക്ഷണത്തിന് മുന്നേ"]],
+    [/പിങ്ക്.*എത്ര നേരം/, ["രണ്ട് നേരം ഒരു നേരം രാത്രി മാത്രം.", "രണ്ടു നേരം"]],
+    [/പിങ്ക്.*ഭക്ഷണത്തിനു മുൻപാണോ/, ["ഞാൻ അറിയാതെ പറഞ്ഞതാ പിങ്ക് ഗുളിക ഒരു നേരമാ കഴിക്കേണ്ടത് രണ്ടു നേരമല്ല", "ഭക്ഷണം കഴിഞ്ഞ്"]],
+    [/അടുത്ത തവണ എന്നാണ്/, ["അടുത്ത മാസം."]], [/വേറെ എന്തെങ്കിലും/, ["ഇല്ല."]],
+  ]);
+  const pink = b.medicines.find((m: any) => m.spokenName === "പിങ്ക് ഗുളിക");
+  if (!/^ഒരു/.test(pink?.frequency ?? "")) problems.push(`correction during the food question lost: ${pink?.frequency}`);
+  const c = await run("വെള്ള ഗുളിക ഒരു നേരമാക്കി പിങ്ക് ഗുളിക നിർത്തി മഞ്ഞ ഗുളിക പുതിയത് രാവിലെ", [
+    [/എത്ര നേരം/, ["ഒരു നേരം"]], [/ഭക്ഷണത്തിനു മുൻപാണോ/, ["ഭക്ഷണം കഴിഞ്ഞ്"]], [/നിർത്തി ആണോ/, ["നിർത്തി"]],
+    [/അടുത്ത തവണ എന്നാണ്/, ["അടുത്ത മാസം."]], [/വേറെ എന്തെങ്കിലും/, ["ഇല്ല."]],
+  ]);
+  const st = c.medicines.map((m: any) => `${m.spokenName}:${m.status}`).join(",");
+  if (st !== "വെള്ള ഗുളിക:changed,പിങ്ക് ഗുളിക:stopped,മഞ്ഞ ഗുളിക:new") problems.push(`second visit: ${st}`);
+  if (problems.length) failed += 1;
+  console.log(`\n${problems.length ? "✗" : "✓"} real test 12 Dec, batch 4: rename, മറ്റന്നാൾ, correction mid-question, second visit`);
+  for (const p of problems) console.log("   PROBLEM:", p);
+}
+
 console.log(`\n${failed === 0 ? "All calls held up." : `${failed} call(s) broke.`}`);
 process.exit(failed > 0 ? 1 : 0);

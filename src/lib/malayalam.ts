@@ -55,7 +55,9 @@ export const isHalf = (token: string) => token === "അര" || token.startsWith(
 /** "…നേരം" marks a frequency: how many times a day. */
 export const TIMES_MARKER = "നേരം";
 /** "പ്രാവശ്യം" (times) is said for the same thing: "രണ്ട് പ്രാവശ്യം". */
-export const TIMES_MARKERS = [TIMES_MARKER, "പ്രാവശ്യ"];
+export const TIMES_MARKERS = [TIMES_MARKER, "പ്രാവശ്യ", "നേരമ"]; // "നേരമാക്കി", "നേരമാ", "നേരമല്ല"
+/** "രണ്ടു നേരമല്ല": not twice. Never the value she means. */
+export const isNegatedTimes = (token: string) => /ല്ല$/.test(token.replace(/[.,!?]+$/, ""));
 export const isTimesWord = (token: string) => TIMES_MARKERS.some((m) => token.startsWith(m));
 
 /** "…എണ്ണം" marks a count: how many tablets. */
@@ -80,6 +82,7 @@ export const STATUS_STEMS: ReadonlyArray<{
   { stem: "കുറ", status: "changed" },           // kur- : reduced
   { stem: "ചേഞ്ച", status: "changed" },         // "change", said in English
   { stem: "ആക്കി", status: "changed" },         // aakki : made it (half, morning, before food)
+  { stem: "മാക്കി", status: "changed" },         // "ഒരു നേരമാക്കി", "രണ്ടെണ്ണമാക്കി": made it once, made it two
   { stem: "change", status: "changed" },
 ];
 
@@ -282,3 +285,22 @@ export function colourOf(token: string): string | null {
 
 /** Words that point at a tablet without naming it: "ഈ capsule" (this), "ആ ഗുളിക" (that). */
 export const POINTERS = ["ഈ", "ആ"];
+
+/** English words for what she said she feels, for the family. Deterministic: no translator. */
+const SYMPTOM_LABELS: Array<[string, string]> = [
+  ["നെഞ്ചുവേദന", "chest pain"], ["നെഞ്ചു വേദന", "chest pain"], ["തലവേദന", "headache"], ["വയറുവേദന", "stomach pain"],
+  ["വേദന", "pain"], ["തലകറക്ക", "dizziness"], ["ശ്വാസംമുട്ട", "breathlessness"], ["ശ്വാസം മുട്ട", "breathlessness"],
+  ["ഛർദ്ദി", "vomiting"], ["ശർദ്ദി", "vomiting"], ["പനി", "fever"], ["ക്ഷീണ", "tiredness"], ["ബോധം", "fainting"],
+  ["വീണു", "a fall"], ["ചൊറിച്ചിൽ", "itching"], ["നീര്", "swelling"], ["നെഞ്ചിടിപ്പ്", "palpitations"], ["തളർച്ച", "weakness"],
+];
+export function symptomLabels(text: string): string[] {
+  const out: string[] = [];
+  let rest = text;
+  for (const [stem, en] of SYMPTOM_LABELS) {
+    if (rest.includes(stem)) {
+      if (!out.includes(en)) out.push(en);
+      rest = rest.split(stem).join(" ");
+    }
+  }
+  return out;
+}
