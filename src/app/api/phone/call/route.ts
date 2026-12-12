@@ -13,12 +13,12 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string };
+  const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string; lang?: string };
   const kind: CallKind = body.kind === "dose" ? "dose" : "visit";
   const to = (body.to ?? "").trim();
   if (!to) return Response.json({ ok: false, error: "Add the patient's phone number first (Family dashboard → Edit)." });
 
-  const ctx = createContext(kind, body.record ?? emptyRecord, to);
+  const ctx = createContext(kind, body.record ?? emptyRecord, to, body.lang === "en" ? "en" : "ml");
   const placed = await placeCall(to, ctx.id, `${publicBase(request)}/api/exotel/status`);
   if (placed.ok && placed.sid) bindCall(placed.sid, ctx.id);
   return Response.json({ ...placed, contextId: ctx.id });

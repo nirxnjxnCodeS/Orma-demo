@@ -27,6 +27,18 @@ export type CallHooks = {
 
 export type CallMode = "demo" | "voice" | "live" | "phone";
 
+/** The language the caller speaks. Malayalam is the product; English is for visitors. */
+export type CallLang = "ml" | "en";
+
+/**
+ * An English call: Orma says only the English of each line, so the subtitle,
+ * the voice and the transcript are all English. Everything else is unchanged.
+ */
+export function inLanguage(io: CallIO, lang: CallLang): CallIO {
+  if (lang === "ml") return io;
+  return { ...io, say: (line) => io.say({ en: line.en }) };
+}
+
 export type CallIO = {
   mode: CallMode;
   /** Orma speaks. Resolves when she has finished. */
@@ -114,6 +126,7 @@ export function createLiveIO(
   onSubtitle: (line: Spoken | null) => void,
   onHeard: (text: string) => void,
   hooks: CallHooks = {},
+  lang: CallLang = "ml",
 ): CallIO {
   let analyser: AnalyserNode | null = null;
   let context: AudioContext | null = null;
@@ -154,7 +167,7 @@ export function createLiveIO(
       const res = await fetch("/api/speak", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: line.ml ?? line.en }),
+        body: JSON.stringify({ text: line.ml ?? line.en, lang }),
       });
       const data = await res.json();
       if (!data.audio) return;
@@ -230,6 +243,7 @@ export function createLiveIO(
 
       const form = new FormData();
       form.append("audio", upload, name);
+      form.append("lang", lang);
       let text = "";
       try {
         const res = await fetch("/api/transcribe", { method: "POST", body: form });
@@ -298,6 +312,7 @@ export function createBrowserIO(
   onHeard: (text: string) => void,
   hintFor: (key: string, attempt: number) => Spoken | null,
   hooks: CallHooks = {},
+  lang: CallLang = "ml",
 ): CallIO {
   const Rec = recognitionClass();
   let level = 0;
@@ -328,7 +343,7 @@ export function createBrowserIO(
       }
       const rec = new Rec();
       active = rec;
-      rec.lang = "ml-IN";
+      rec.lang = lang === "en" ? "en-IN" : "ml-IN";
       rec.continuous = true; // one long sentence about four medicines has pauses in it
       rec.interimResults = true;
       rec.maxAlternatives = 1;

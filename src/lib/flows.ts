@@ -10,8 +10,9 @@
  */
 
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
+import { referTo, tookItEn } from "./englishInput";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import type { CallIO } from "./io";
@@ -46,7 +47,7 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
 
   let draft = extract(transcript);
 
-  if (draft.dominantLanguage !== "ml") {
+  if (draft.dominantLanguage === "other") {
     show(draft);
     await io.say({ en: STRINGS.unsupportedLanguage.en });
     phase("SUMMARY");
@@ -140,6 +141,8 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
     if (merge(more)) await confirmAll();
   }
 
+  // Read back what was written down, in her words, before closing.
+  for (const line of recapLines(draft)) await io.say(line);
   await io.say(STRINGS.confirm.closing);
   if (draft.medicines.some((m) => m.status !== "stopped")) await io.say(STRINGS.confirm.reminderPromise);
   await io.say(STRINGS.confirm.goodbye);
@@ -176,10 +179,10 @@ export async function runDoseFlow(
   for (let attempt = 0; attempt < 2; attempt += 1) {
     await io.say({
       ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.spokenName),
-      en: STRINGS.doseCall.opening.en.replaceAll("{name}", target.spokenName),
+      en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.spokenName)),
     });
     const answer = await io.listen(`dose-${target.id}`, attempt);
-    if (answer.includes(STRINGS.doseCall.taken.ml)) {
+    if ((answer.includes(STRINGS.doseCall.taken.ml) || tookItEn(answer))) {
       const next = mark("taken");
       hooks.onRecord?.(next);
       await io.say(STRINGS.confirm.goodbye);

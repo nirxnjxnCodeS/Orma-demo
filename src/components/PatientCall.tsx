@@ -13,7 +13,7 @@ import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { normalizeMl } from "@/lib/malayalam";
 import { useEnglish } from "@/lib/useEnglish";
-import { canSpeakInBrowser } from "@/lib/io";
+import { canSpeakInBrowser, type CallLang } from "@/lib/io";
 import { syncPhoneCalls } from "@/lib/phoneSync";
 
 const MODE_TITLE = {
@@ -56,7 +56,25 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
     const t = setInterval(() => void syncPhoneCalls(), 5000);
     return () => clearInterval(t);
   }, [phoneReady]);
-  const ringPhone = (kind: "visit" | "dose") => void startPhone(kind, patient.phone);
+  // Which language the caller speaks. Malayalam is the product; English lets a
+  // visitor (a mentor, a doctor) try it themselves. Remembered in this browser.
+  const [lang, setLang] = useState<CallLang>("ml");
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("orma-lang") === "en") setLang("en");
+    } catch {
+      /* storage blocked: Malayalam */
+    }
+  }, []);
+  const chooseLang = (next: CallLang) => {
+    setLang(next);
+    try {
+      window.localStorage.setItem("orma-lang", next);
+    } catch {
+      /* not remembered, still used */
+    }
+  };
+  const ringPhone = (kind: "visit" | "dose") => void startPhone(kind, patient.phone, lang);
   const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -177,8 +195,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   {mode === "voice" && hint && !interim && (
                     <div className="mt-3 border-t border-white/10 pt-3 text-left">
                       <p className="text-[0.75rem] font-bold tracking-wide text-halo uppercase">Try saying</p>
-                      <p lang="ml" className="mt-1 text-[0.98rem] leading-relaxed text-call-fg">{hint.ml}</p>
-                      {hint.en && hint.en !== hint.ml && (
+                      <p lang={hint.ml ? "ml" : "en"} className="mt-1 text-[0.98rem] leading-relaxed text-call-fg">{hint.ml ?? hint.en}</p>
+                      {hint.ml && hint.en && hint.en !== hint.ml && (
                         <p className="mt-1 font-serif text-[0.95rem] text-call-dim italic">{hint.en}</p>
                       )}
                     </div>
@@ -213,9 +231,25 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                 </button>
               ) : (
                 <>
+                  <div className="mb-3 flex items-center justify-center gap-2 text-[0.85rem] text-call-fg/70">
+                    <span>Caller speaks</span>
+                    {(["ml", "en"] as const).map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        onClick={() => chooseLang(l)}
+                        aria-pressed={lang === l}
+                        className={`cursor-pointer rounded-full border px-3 py-1 font-semibold transition-colors ${
+                          lang === l ? "border-halo bg-halo/15 text-call-fg" : "border-white/15 text-call-fg/70 hover:border-halo/60"
+                        }`}
+                      >
+                        {l === "ml" ? "മലയാളം" : "English"}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void start("visit")}
+                    onClick={() => void start("visit", { lang })}
                     className="flex h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-halo text-[1.05rem] font-bold text-call-bg transition-transform active:scale-[0.98]"
                   >
                     <PhoneIcon /> {hasRecord ? "New visit call" : "Call Orma"}
@@ -223,7 +257,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   {canSpeak && (
                     <button
                       type="button"
-                      onClick={() => void start("visit", { speak: true })}
+                      onClick={() => void start("visit", { speak: true, lang })}
                       className="mt-2.5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 text-[0.95rem] font-semibold text-call-fg transition-colors hover:border-halo/60 active:scale-[0.98]"
                     >
                       <Icon name="mic" size={17} className="text-halo" /> Speak to Orma yourself
@@ -343,8 +377,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               </p>
             )}
             <div className="mt-4">
-              <FollowUp onClick={() => void start("dose", { speak: mode === "voice" })} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
-              <FollowUp onClick={() => void start("previsit", { speak: mode === "voice" })} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
+              <FollowUp onClick={() => void start("dose", { speak: mode === "voice", lang })} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
+              <FollowUp onClick={() => void start("previsit", { speak: mode === "voice", lang })} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
               {phoneReady && patient.phone && (
                 <FollowUp onClick={() => ringPhone("dose")} title="Dose reminder, on her real phone" sub={`Orma rings ${patient.phone} now`} />
               )}
@@ -418,11 +452,11 @@ function Heard({ text, picks }: { text: string; picks: string[] }) {
   const english = useEnglish(text);
   const parts = text.split(/(\s+)/);
   const words = parts.flatMap((p, i) => (p && !/^\s+$/.test(p) ? [i] : []));
-  const clean = (w: string) => normalizeMl(w.replace(/[.,!?।]/g, ""));
+  const clean = (w: string) => normalizeMl(w.replace(/[.,!?।]/g, "")).toLowerCase();
 
   const picked = new Set<number>();
   for (const phrase of picks) {
-    const target = normalizeMl(phrase).split(/\s+/).filter(Boolean);
+    const target = normalizeMl(phrase).toLowerCase().split(/\s+/).filter(Boolean);
     if (target.length === 0) continue;
     for (let k = 0; k + target.length <= words.length; k += 1) {
       if (target.every((t, j) => clean(parts[words[k + j]]) === t)) {
