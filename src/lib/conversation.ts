@@ -28,7 +28,7 @@ import {
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
 import { isFiller, mentionsSymptom } from "./malayalam";
-import { extract } from "./extract";
+import { extract, stopIsNegated } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
 /** Two tries, then the row is left unconfirmed rather than guessed at. */
@@ -168,11 +168,16 @@ export function readAnswer(answer: string): Reading {
   if (!text) return { kind: "unclear", value: null };
   if (isEnglishText(text)) return readAnswerEn(text);
 
-  const tokens = text.split(/\s+/).filter(Boolean);
+  // Her words without trailing full stops, so "രണ്ടു നേരം." is stored as "രണ്ടു നേരം".
+  const tokens = text.replace(/[.,!?।]+(?=\s|$)/g, "").split(/\s+/).filter(Boolean);
 
   // Status answers, for the stopped-or-changed question.
   const lower = text.toLowerCase();
-  if (["നിർത്ത", "സ്റ്റോപ്പ", "stop"].some((s) => lower.includes(s))) return { kind: "stopped", value: null };
+  if (["നിർത്ത", "സ്റ്റോപ്പ", "stop"].some((s) => lower.includes(s))) {
+    // "നിർത്തിയില്ല" (not stopped): not an answer Orma can use. Ask again.
+    if (stopIsNegated(tokens)) return { kind: "unclear", value: null };
+    return { kind: "stopped", value: null };
+  }
   if (["മാറ്റ", "കുറ", "ചേഞ്ച", "change"].some((s) => lower.includes(s))) return { kind: "changed", value: null };
 
   // Frequency: a number carrying, or followed by, the "times" marker.

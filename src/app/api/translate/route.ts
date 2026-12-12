@@ -30,7 +30,12 @@ export async function POST(request: Request) {
     });
     if (!res.ok) return Response.json({ translated: null, error: `translate ${res.status}` });
     const data = (await res.json()) as { translated_text?: string };
-    return Response.json({ translated: data.translated_text ?? null });
+    const out = data.translated_text ?? null;
+    // A subtitle can't be much longer than what she said. A translator that
+    // turns one word into a sentence is inventing; show her Malayalam instead.
+    const words = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
+    if (out && words(out) > words(text) * 3 + 3) return Response.json({ translated: null, rejected: true });
+    return Response.json({ translated: out });
   } catch {
     return Response.json({ translated: null, error: "translate unreachable" });
   }

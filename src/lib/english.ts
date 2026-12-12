@@ -30,6 +30,29 @@ const EXTRA: Record<string, string> = {
   "രാത്രി": "night",
   "ഇല്ല": "no",
   "ഒന്നുമില്ല": "nothing",
+  // Short words a translator can run away with ("ഒരു" once came back as a
+  // sentence about cancer). Glossed here, never sent.
+  "ഒരു": "one",
+  "ഒന്ന്": "one",
+  "രണ്ടു": "two",
+  "മൂന്ന്": "three",
+  "മൂന്നു": "three",
+  "നാല്": "four",
+  "നാലു": "four",
+  "അഞ്ച്": "five",
+  "രണ്ടെണ്ണം": "two tablets",
+  "ഒരെണ്ണം": "one tablet",
+  "രണ്ടു നേരം": "twice a day",
+  "രണ്ടുനേരം": "twice a day",
+  "ഒരു നേരം": "once a day",
+  "മൂന്നു നേരം": "three times a day",
+  "രാവിലെ": "morning",
+  "ഉച്ചയ്ക്ക്": "noon",
+  "വൈകിട്ട്": "evening",
+  "നിർത്തി": "stopped",
+  "മാറ്റി": "changed",
+  "അതെ": "yes",
+  "ശരി": "okay",
 };
 
 function harvest(node: unknown, out: Record<string, string>) {

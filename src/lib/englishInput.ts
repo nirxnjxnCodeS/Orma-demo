@@ -116,6 +116,8 @@ export function findFoodEn(tokens: string[]): { food: string; kind: "before" | "
 
 function findStatusEn(tokens: string[]): Medicine["status"] {
   const text = ` ${tokens.join(" ")} `;
+  // "Don't stop the pink tablet", "he didn't say to stop": still taking it.
+  if (/ (not|don't|dont|didn't|didnt|never|no need to) ([a-z']+ ){0,3}(stop|discontinue)/.test(text)) return "continued";
   if (/ (stop|stopped|discontinue|discontinued|no more|don't take|do not take) /.test(text)) return "stopped";
   if (/ (reduce|reduced|increase|increased|change|changed|halve|halved) /.test(text)) return "changed";
   if (/ (continue|continued|same as before|as before|same) /.test(text)) return "continued";
@@ -284,6 +286,7 @@ export function readAnswerEn(answer: string): Reading {
   const text = ` ${tokens.join(" ")} `;
   const said = answer.trim().replace(/[.!?]+$/, "");
 
+  if (/ (not|don't|dont|didn't|didnt|never) ([a-z']+ ){0,3}(stop|stopped)/.test(text)) return { kind: "unclear", value: null };
   if (/ (stop|stopped|discontinued|no more) /.test(text)) return { kind: "stopped", value: null };
   if (/ (changed|change|reduced|increased|halved) /.test(text)) return { kind: "changed", value: null };
 
