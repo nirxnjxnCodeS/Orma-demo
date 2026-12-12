@@ -43,8 +43,8 @@ export function foodQuestion(medicine: Medicine): Question {
   return {
     kind: "food",
     medicineId: medicine.id,
-    ml: fill(STRINGS.confirm.beforeOrAfterFood.ml, { name: medicine.spokenName }),
-    en: fill(STRINGS.confirm.beforeOrAfterFood.en, { name: referTo(medicine.spokenName) }),
+    ml: fill(STRINGS.confirm.beforeOrAfterFood.ml, { name: medicine.label ?? medicine.spokenName }),
+    en: fill(STRINGS.confirm.beforeOrAfterFood.en, { name: referTo(medicine.label ?? medicine.spokenName) }),
   };
 }
 
@@ -57,6 +57,9 @@ export function saysNothingMore(answer: string): boolean {
   const text = normalizeMl(answer.trim());
   if (!text) return true;
   if (isEnglishText(text)) return saysNothingMoreEn(text);
+  // Anything she names is more, even inside "…, വേറെ ഒന്നും ഇല്ല".
+  const more = extract(text);
+  if (more.medicines.length > 0 || more.tests.length > 0) return false;
   return NOTHING_MORE.some((w) => text.includes(w));
 }
 
@@ -64,10 +67,18 @@ export function saysNothingMore(answer: string): boolean {
 export function readFood(answer: string): "before" | "after" | null {
   const text = normalizeMl(answer.trim());
   if (isEnglishText(text)) return readFoodEn(text);
-  const before = FOOD_BEFORE.some((s) => text.includes(s));
-  const after = FOOD_AFTER.some((s) => text.includes(s));
-  if (before === after) return null;
-  return before ? "before" : "after";
+  // Each mention in order, skipping a negated one ("കഴിഞ്ഞല്ല": not after).
+  const said: Array<"before" | "after"> = [];
+  for (const w of text.replace(/[.,!?।]/g, " ").split(/\s+/).filter(Boolean)) {
+    if (/ല്ല$/.test(w)) continue;
+    if (FOOD_BEFORE.some((s) => w.startsWith(s))) said.push("before");
+    else if (FOOD_AFTER.some((s) => w.startsWith(s))) said.push("after");
+  }
+  const kinds = new Set(said);
+  if (kinds.size === 1) return said[0];
+  // Both, with a correction ("ഭക്ഷണം കഴിഞ്ഞ്, സോറി ഭക്ഷണത്തിന് മുന്നേ"): the last one.
+  if (kinds.size === 2 && /(സോറി|sorry|അല്ല|ല്ല\b|അല്ലാ)/i.test(text)) return said[said.length - 1];
+  return null;
 }
 
 function fill(template: string, slots: Record<string, string>): string {
@@ -85,7 +96,7 @@ function fill(template: string, slots: Record<string, string>): string {
  * existing status labels, so the question is built from approved copy.
  */
 export function questionFor(medicine: Medicine): Question {
-  const name = referTo(medicine.spokenName);
+  const name = referTo(medicine.label ?? medicine.spokenName);
 
   if (medicine.ambiguity === "count_or_frequency" && medicine.dose) {
     return {
@@ -108,14 +119,11 @@ export function questionFor(medicine: Medicine): Question {
   }
 
   if (medicine.ambiguity === "name_collision" && medicine.collidesWith) {
-    // Same name twice: say each with its own timing so the question makes sense.
-    const sameName = medicine.collidesWith.startsWith(medicine.spokenName);
-    const self = sameName ? [name, medicine.frequency ?? medicine.dose].filter(Boolean).join(" ") : name;
     return {
       kind: "medicine",
       medicineId: medicine.id,
-      ml: fill(STRINGS.confirm.nameCollision.ml, { nameA: sameName ? [medicine.spokenName, medicine.frequency ?? medicine.dose].filter(Boolean).join(" ") : name, nameB: medicine.collidesWith }),
-      en: fill(STRINGS.confirm.nameCollision.en, { nameA: self, nameB: medicine.collidesWith }),
+      ml: fill(STRINGS.confirm.nameCollision.ml, { nameA: medicine.spokenName, nameB: medicine.collidesWith }),
+      en: fill(STRINGS.confirm.nameCollision.en, { nameA: name, nameB: medicine.collidesWith }),
     };
   }
 
@@ -140,7 +148,7 @@ export function questionFor(medicine: Medicine): Question {
   return {
     kind: "medicine",
     medicineId: medicine.id,
-    ml: fill(STRINGS.confirm.howManyTimes.ml, { name: medicine.spokenName }),
+    ml: fill(STRINGS.confirm.howManyTimes.ml, { name: medicine.label ?? medicine.spokenName }),
     en: fill(STRINGS.confirm.howManyTimes.en, { name }),
   };
 }
@@ -194,7 +202,11 @@ export function readAnswer(answer: string): Reading {
   if (["പഴയതുപോലെ", "പഴയപോലെ", "തുടര"].some((s) => lower.includes(s))) return { kind: "continued", value: null };
 
   // Frequency: a number carrying, or followed by, the "times" marker.
-  const timesIndex = tokens.findIndex((t) => t.includes(TIMES_MARKER));
+  const isTimes = (t: string) => t.includes(TIMES_MARKER) || t.startsWith("പ്രാവശ്യ");
+  const startsNumber = (t: string | undefined) => t !== undefined && Object.keys(NUMBER_WORDS).some((n) => t.startsWith(n));
+  // The counted one: "ചുവന്ന നേരം ഗുളിക ഒരു നേരം" → "ഒരു നേരം", not the stray "നേരം".
+  const countedTimes = tokens.findIndex((t, i) => isTimes(t) && (startsNumber(t) || startsNumber(tokens[i - 1])));
+  const timesIndex = countedTimes !== -1 ? countedTimes : tokens.findIndex(isTimes);
   if (timesIndex !== -1) {
     const token = tokens[timesIndex];
     const compound = Object.keys(NUMBER_WORDS).some((n) => token.startsWith(n));
@@ -226,7 +238,7 @@ export function readAnswer(answer: string): Reading {
 
   // A date-ish answer for the next-visit question.
   const afterSpan = text.includes(AFTER_MARKER) && SPAN_UNITS.some((u) => text.includes(u));
-  if (text.includes(NEXT_MARKER) || afterSpan || /\d/.test(text)) return { kind: "date", value: text };
+  if (text.includes(NEXT_MARKER) || text.includes("നെക്സ്റ്റ") || afterSpan || /\d/.test(text)) return { kind: "date", value: text };
 
   return { kind: "unclear", value: null };
 }
@@ -332,6 +344,16 @@ export function applyAnswer(
     }
     return updated;
   });
+
+  // "ഒരു നേരം കഴിച്ചാൽ മതി ഭക്ഷണത്തിന് മുന്നേ": food said in the same answer
+  // is kept, so Orma doesn't ask it again.
+  if (/ഭക്ഷണ|food|meal/i.test(answer)) {
+    const kind = readFood(answer);
+    const i = medicines.findIndex((m) => m.id === question.medicineId);
+    if (kind && i !== -1 && medicines[i].foodConfirmation !== "confirmed") {
+      medicines[i] = { ...medicines[i], food: answer.trim(), foodKind: kind, foodConfirmation: "confirmed" };
+    }
+  }
 
   const target = medicines.find((m) => m.id === question.medicineId);
   const outcome =

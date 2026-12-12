@@ -98,7 +98,11 @@ export const FOOD_BEFORE = ["മുൻപ", "മുമ്പ", "മുന്പ"
 export const FOOD_AFTER = ["കഴിഞ്ഞ", "ശേഷം", "ശേഷ", "കഴിച്ചിട്ട"];
 
 /** "No, that's all" — ends the "anything else?" question. */
-export const NOTHING_MORE = ["ഇല്ല", "ഒന്നുമില്ല", "അത്രേയുള്ളൂ", "അത്ര തന്നെ", "അത്രമാത്രം", "അത്രയേ ഉള്ളൂ"];
+export const NOTHING_MORE = [
+  "ഇല്ല", "ഒന്നുമില്ല", "അത്രേയുള്ളൂ", "അത്ര തന്നെ", "അത്രമാത്രം", "അത്രയേ ഉള്ളൂ",
+  // "വേറെ ഒന്നും പറഞ്ഞില്ല" (he said nothing else): "nothing" + "didn't say".
+  "ഒന്നും പറഞ്ഞില്ല", "ഒന്നും ഇല്ല", "വേറെ ഒന്നും",
+];
 
 /** Food-relation phrases. */
 export const FOOD_PHRASES = ["ഭക്ഷണം കഴിഞ്ഞ്", "ഭക്ഷണത്തിനു മുൻപ്"];
@@ -111,10 +115,14 @@ export const TEST_MARKERS = [
 
 /** "അടുത്ത <unit>" — next month / week / time. Vague by design: needs confirming. */
 export const NEXT_MARKER = "അടുത്ത";
+/** "next" said in English and written in Malayalam letters: "നെക്സ്റ്റ് വീക്ക്". */
+export const NEXT_MARKERS = [NEXT_MARKER, "നെക്സ്റ്റ"];
 export const NEXT_UNITS = [
   "മാസം", "ആഴ്ച", "തവണ", "ദിവസം",
   // Weekdays as stems: "അടുത്ത തിങ്കളാഴ്ച" (next Monday).
   "ഞായറ", "തിങ്കള", "ചൊവ്വ", "ബുധന", "വ്യാഴ", "വെള്ളിയ", "ശനിയ",
+  // English words in Malayalam letters: "നെക്സ്റ്റ് വീക്ക്", "നെക്സ്റ്റ് മന്ത്".
+  "വീക്ക", "മന്ത", "മൺത",
 ];
 
 /** "രണ്ടാഴ്ച കഴിഞ്ഞ്" — after two weeks. Only counts when a time unit comes first. */
