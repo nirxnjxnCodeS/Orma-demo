@@ -31,6 +31,7 @@ import {
   STOP_WORDS,
   WAS_MARKER,
   isTimesWord,
+  isNegatedTimes,
   isFiller,
   mentionsSymptom,
   colourOf,
@@ -226,7 +227,7 @@ function readDose(tokens: string[], name: string | null): DoseReading {
   // Separated form: "രണ്ട് നേരം" across two tokens.
   // The times word that has a number in front ("ചുവന്ന നേരം ഗുളിക ഒരു നേരം":
   // recognition can add a stray "നേരം"; the counted one is the real one).
-  const counted = tokens.findIndex((t, i) => isTimesWord(t) && i > 0 && isNumberWord(tokens[i - 1]));
+  const counted = tokens.findIndex((t, i) => isTimesWord(t) && !isNegatedTimes(t) && i > 0 && isNumberWord(tokens[i - 1]));
   const timesIndex = counted !== -1 ? counted : tokens.findIndex(isTimesWord);
   if (timesIndex > 0) {
     const before = tokens[timesIndex - 1];
@@ -280,6 +281,9 @@ function findTests(tokens: string[]): string[] {
 }
 
 function findNextVisit(tokens: string[]): string | null {
+  // "നാളെ" (tomorrow), "മറ്റന്നാൾ" (day after tomorrow), with "വരണം"/"കാണണം".
+  const soon = tokens.findIndex((t) => /^(നാളെ|മറ്റന്നാൾ|മറ്റന്നാള്)/.test(t));
+  if (soon !== -1 && tokens.some((t) => /^(വര|കാണ|ചെല്ല|പോക)/.test(t))) return tokens[soon];
   // "പത്താം തീയതി" (the tenth): a date she said, kept as said.
   const d = tokens.findIndex((t) => t.startsWith("തീയതി") || t.startsWith("തിയതി"));
   if (d > 0) return `${tokens[d - 1]} ${tokens[d]}`;
@@ -643,7 +647,8 @@ function mergeRepeats(medicines: Medicine[]): Medicine[] {
 
 /** "ഗുളികയും" → "ഗുളിക", "സിറപ്പും" → "സിറപ്പ്": the word without "-ും" (and). */
 function withoutAnd(name: string): string {
-  return name.replace(/യും$/, "").replace(/ും$/, "്");
+  // "ഗുളികയാണ്" (it is a tablet): the word without "is".
+  return name.replace(/(യാണ്|ആണ്)$/, "").replace(/യും$/, "").replace(/ും$/, "്");
 }
 
 /** A stop word followed by a "not": "നിർത്താൻ പറഞ്ഞില്ല", "നിർത്തിയില്ല", "നിർത്തണ്ട", "stop ചെയ്യണ്ട". */

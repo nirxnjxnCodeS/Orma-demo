@@ -13,6 +13,7 @@ import {
 } from "@/lib/history";
 import { MedicineCard } from "./MedicineCard";
 import { buildSchedule, SLOT_LABEL, type Reminder, type Slot } from "@/lib/schedule";
+import { symptomLabels } from "@/lib/malayalam";
 import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { Reveal } from "./Ink";
@@ -125,7 +126,14 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
               <ul className="mt-3 space-y-2">
                 {(lastVisit.record.mentions ?? []).map((m, i) => (
                   <li key={i} className="text-[1.05rem] text-ink">
-                    “<En text={m} />”
+                    {symptomLabels(m).length > 0 ? (
+                      <>
+                        <span className="font-semibold">{symptomLabels(m).join(", ")}</span>
+                        <span lang="ml" className="ml-2 text-ink-2">“{m}”</span>
+                      </>
+                    ) : (
+                      <>“<En text={m} />”</>
+                    )}
                   </li>
                 ))}
               </ul>

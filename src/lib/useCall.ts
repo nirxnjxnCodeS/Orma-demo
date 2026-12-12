@@ -12,6 +12,7 @@ import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import { loadCalls, saveCall, type CallKind, type Line } from "./history";
+import { compareVisits } from "./changes";
 import { loadNote, markNotePlayed, playNote } from "./note";
 import { syncPhoneCalls } from "./phoneSync";
 import type { LiveState } from "./server/phone";
@@ -421,20 +422,21 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       setPhase("CONFIRMING");
       await io.say(STRINGS.preVisitCall.opening);
 
-      // Only what changed: new → changed → stopped. Nothing about unchanged rows.
-      const order: Array<VisitRecord["medicines"][number]["status"]> = [
-        "new",
-        "changed",
-        "stopped",
-      ];
-      for (const status of order) {
-        for (const m of current.medicines.filter((x) => x.status === status)) {
-          const label = STRINGS.status[status === "continued" ? "same" : status];
-          await io.say({
-            ml: `${m.spokenName}, ${label.ml}.`,
-            en: `${m.spokenName}, ${label.en.toLowerCase()}.`,
-          });
-        }
+      // Only what changed since the visit before: new, changed, stopped. With
+      // just one visit, what she said that time is what's new.
+      const visits = loadCalls().filter((c) => c.kind === "visit" && c.record.medicines.length > 0);
+      const previous = visits.length >= 2 ? visits[visits.length - 2].record : null;
+      const changes = previous
+        ? compareVisits(previous, current).filter((c) => c.kind === "new" || c.kind === "changed" || c.kind === "stopped")
+        : current.medicines
+            .filter((m) => m.status === "new" || m.status === "changed" || m.status === "stopped")
+            .map((m) => ({ kind: m.status as "new" | "changed" | "stopped", medicine: m }));
+      for (const c of changes) {
+        const label = STRINGS.status[c.kind];
+        await io.say({
+          ml: `${c.medicine.spokenName}, ${label.ml}.`,
+          en: `${c.medicine.spokenName}, ${label.en.toLowerCase()}.`,
+        });
       }
       for (const m of current.medicines.filter((x) => x.confirmation !== "confirmed")) {
         await io.say({

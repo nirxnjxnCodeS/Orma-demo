@@ -9,6 +9,7 @@ import { CallTimer } from "./CallTimer";
 import { DebugReadout } from "./DebugReadout";
 import { MedicineCard } from "./MedicineCard";
 import { buildSchedule } from "@/lib/schedule";
+import { symptomLabels } from "@/lib/malayalam";
 import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { normalizeMl } from "@/lib/malayalam";
@@ -353,7 +354,9 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   {mentions.map((n, i) => (
                     <li key={i}>
                       <p lang="ml" className="text-[1.05rem] leading-relaxed text-ink">{n}</p>
-                      <p className="font-serif text-[1rem] text-ink-2 italic"><En text={n} /></p>
+                      <p className="font-serif text-[1rem] text-ink-2 italic">
+                        {symptomLabels(n).length > 0 ? `Mentioned: ${symptomLabels(n).join(", ")}` : <En text={n} />}
+                      </p>
                     </li>
                   ))}
                 </ul>
