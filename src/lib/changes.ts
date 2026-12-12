@@ -19,7 +19,7 @@ const key = (m: Medicine) => normalizeMl(m.spokenName).replace(/\s+/g, " ").trim
 
 /** "പകുതി · ഒരു നേരം" — the amount as she said it. */
 export function amountOf(m: Medicine): string | null {
-  return [m.dose, m.frequency].filter(Boolean).join(" · ") || null;
+  return [m.dose, m.frequency, m.duration].filter(Boolean).join(" · ") || null;
 }
 
 export function compareVisits(previous: VisitRecord, latest: VisitRecord): Change[] {

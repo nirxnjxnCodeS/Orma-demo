@@ -15,7 +15,7 @@ export const MEDICINE_HEADS = [
   "ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ",
   // Not every medicine is a tablet (test phrases, 12 Dec 2026).
   "സിറപ്പ", "സിറപ്", "ഇഞ്ചക്ഷൻ", "ഇൻജക്ഷൻ", "ഇൻസുലിൻ", "syrup", "injection", "insulin",
-  "തുള്ളിമരുന്ന", "medicine",
+  "തുള്ളിമരുന്ന", "medicine", "ആന്റിബയോട്ടിക", "antibiotic",
 ];
 
 /** Number words → numeric value. "പകുതി" (half) is a dose, not a count. */
@@ -30,6 +30,16 @@ export const NUMBER_WORDS: Record<string, number> = {
   "നാലു": 4,
   "അഞ്ച്": 5,
   "അഞ്ചു": 5,
+  "ആറ്": 6,
+  "ആറു": 6,
+  "ഏഴ്": 7,
+  "ഏഴു": 7,
+  "എട്ട്": 8,
+  "എട്ടു": 8,
+  "ഒമ്പത്": 9,
+  "ഒൻപത്": 9,
+  "പത്ത്": 10,
+  "പത്തു": 10,
   // Speech-to-text often writes the number as a digit.
   "1": 1,
   "2": 2,
@@ -76,6 +86,8 @@ export const STATUS_STEMS: ReadonlyArray<{
 /** Time-of-day words, kept verbatim in the record when present. */
 export const TIME_OF_DAY = [
   "രാവിലെ", "ഉച്ചയ്ക്ക്", "രാത്രി", "വൈകിട്ട്", "വൈകുന്നേര",
+  // "ഉറങ്ങുന്നതിനു മുൻപ്" (before sleep) is a night dose.
+  "ഉറങ്ങുന്നതിന", "ഉറങ്ങാൻ",
   // Said in English inside Malayalam: "morning ഉം night ഉം".
   "morning", "afternoon", "evening", "night",
 ];
@@ -212,13 +224,46 @@ export const SYMPTOM_STEMS = [
 export const SYMPTOM_EN = /\b(pain|ache|aches|headache|dizzy|dizziness|faint|fainted|breath|breathless|breathing|vomit|vomiting|fever|fell|fall|bleeding|swelling|swollen|rash|itching|itchy|chest|palpitations|tired|weak|weakness)\b/i;
 
 export function mentionsSymptom(text: string): boolean {
-  return SYMPTOM_STEMS.some((s) => text.includes(s)) || SYMPTOM_EN.test(text);
+  // "വേദനക്കുള്ള ഗുളിക" (the pain tablet), "വേദന ഉള്ളപ്പോൾ" (when there is pain)
+  // name a medicine's purpose or when to take it; they aren't her symptoms.
+  const tokens = text.split(/\s+/).map((t) => t.replace(/[.,!?।]+$/, ""));
+  const ml = tokens.some((t, i) => {
+    if (!SYMPTOM_STEMS.some((s) => t.includes(s))) return false;
+    if (/(ക്കുള്ള|യ്ക്കുള്ള|ിനുള്ള|ക്ക്|യ്ക്ക്|ിന്റെ)$/.test(t)) return false;
+    if (tokens.slice(i + 1, i + 3).some((n) => /^(ഉള്ളപ്പോൾ|ഉള്ളപ്പൊ|വരുമ്പോൾ|ഉണ്ടെങ്കിൽ|വന്നാൽ)/.test(n))) return false;
+    return true;
+  });
+  if (ml) return true;
+  if (!SYMPTOM_EN.test(text)) return false;
+  const purpose = /\b(for|if|when|in case of)\s+(there is\s+|i have\s+)?(pain|fever|headache|vomiting)|\b(pain|fever|headache)\s+(tablet|pill|medicine|comes|is there)/i;
+  return !purpose.test(text) || /\b(i have|i feel|i'm|i am|feeling|since)\b/i.test(text);
 }
 
+/** "ഒന്നുകൂടി പറയാമോ?", "എന്താ? മനസ്സിലായില്ല", "repeat that": she wants the question again. */
+export function isRepeatRequest(text: string): boolean {
+  return /(ഒന്നുകൂടി|ഒന്നൂടെ|ഒന്നൂടി|മനസ്സിലായില്ല|മനസിലായില്ല|പിന്നെയും പറ|^എന്താ\??$|^എന്ത്\??$|repeat|say (that|it) again|pardon|come again|didn't (get|understand)|^what\??$)/i.test(
+    text.trim().replace(/[.!]+$/, ""),
+  );
+}
+
+/** Taken once a week, or only when needed: no daily "how many times?" and no daily reminder. */
+export function whenKind(text: string): "weekly" | "as_needed" | null {
+  if (/(ആഴ്ചയിൽ|ആഴ്ചയില്|once a week|weekly|every week)/i.test(text)) return "weekly";
+  if (/(ആവശ്യമുള്ളപ്പോൾ|ഉള്ളപ്പോൾ|ഉള്ളപ്പൊ|വരുമ്പോൾ|when needed|as needed|if needed|sos|when (there is )?(pain|fever))/i.test(text)) return "as_needed";
+  return null;
+}
+
+/** Parts of a tablet: "ഒന്നര" (one and a half), "കാൽ" (quarter). Always a dose. */
+export const FRACTIONS = ["ഒന്നര", "രണ്ടര", "മുക്കാൽ", "കാൽ"];
+
 /** Answers that carry nothing to keep: yes, no, I don't know, a hum. */
+const FILLER_WORDS = ["ആ", "ഓക്കേ", "ശരി", "ഹ്മ്മ്", "ഉം", "അതെ", "ഉവ്വ്", "ok", "okay", "hmm", "yes", "yeah", "oh"];
+
 export function isFiller(text: string): boolean {
   const t = text.trim().replace(/[.,!?।]+/g, "").toLowerCase();
   if (t.replace(/\s/g, "").length < 3) return true;
+  // "ആ ഓക്കേ", "ok ok": nothing but sounds of agreement.
+  if (t.split(/\s+/).every((w) => FILLER_WORDS.includes(w))) return true;
   return [
     "അതെ", "ഉവ്വ്", "ഇല്ല", "ശരി", "ഹ്മ്മ്", "ആ", "എനിക്കറിയില്ല", "അറിയില്ല", "ഓർമ്മയില്ല",
     "yes", "no", "ok", "okay", "hmm", "i don't know", "dont know", "i dont know", "not sure",

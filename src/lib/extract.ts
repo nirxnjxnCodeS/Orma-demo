@@ -35,6 +35,8 @@ import {
   mentionsSymptom,
   colourOf,
   POINTERS,
+  FRACTIONS,
+  whenKind,
   AFTER_MARKER,
   SPAN_UNITS,
   dominantLanguage,
@@ -60,6 +62,17 @@ function clauses(sentence: string): string[] {
     .split(/[,:]/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** Words that describe a dose or a time, never part of a tablet's name: "മൂന്ന് നേരം ഇൻസുലിൻ" is not "നേരം ഇൻസുലിൻ". */
+function notAName(t: string | undefined): boolean {
+  if (!t) return true;
+  return (
+    isTimesWord(t) || isNumberWord(t) || isHalf(t) || FRACTIONS.includes(t) || isCount(t) ||
+    TIME_OF_DAY.some((w) => t.startsWith(w)) || FOOD_BEFORE.some((w) => t.startsWith(w)) ||
+    FOOD_AFTER.some((w) => t.startsWith(w)) || /^(മാത്രം|സോറി|ശേഷം|തന്നെ|പിന്നെ|കഴിക്കണം|യൂണിറ്റ്)/.test(t) ||
+    /(ക്ക്|ഴ്ച|ദിവസം|ദിവസത്തേക്ക്)$/.test(t)
+  );
 }
 
 const isNumberWord = (t: string | undefined) =>
@@ -92,7 +105,7 @@ function medicineSegments(tokens: string[]): string[][] {
     // ends in "-ും" (and): "ഒരു ഗുളികയും ഒരു സിറപ്പും" is two.
     const listed = tokens[heads[k - 1]].endsWith("ും");
     if (beforeIsNumber && h - 2 === heads[k - 1] && !listed) continue;
-    const start = h - 1 > heads[k - 1] && !beforeIsNumber ? h - 1 : h;
+    const start = h - 1 > heads[k - 1] && !beforeIsNumber && !notAName(before) ? h - 1 : h;
     starts.push(start);
   }
   return starts.map((s, k) => tokens.slice(s, starts[k + 1] ?? tokens.length));
@@ -125,7 +138,7 @@ function findName(tokens: string[]): string | null {
     // A number in front of the head is a dose, not part of the name; "ഈ"/"ആ"
     // (this/that) only point at it.
     const modifierIsNumber =
-      modifier !== null && (modifier in NUMBER_WORDS || isHalf(modifier) || POINTERS.includes(modifier));
+      modifier !== null && (modifier in NUMBER_WORDS || isHalf(modifier) || POINTERS.includes(modifier) || notAName(modifier));
     return modifierIsNumber || modifier === null ? tokens[i] : `${modifier} ${tokens[i]}`;
   }
   return null;
@@ -135,6 +148,8 @@ type DoseReading = {
   dose: string | null;
   frequency: string | null;
   ambiguous: boolean;
+  /** "അഞ്ച് ദിവസത്തേക്ക്": for how long, as she said it. */
+  duration?: string | null;
 };
 
 /**
@@ -151,6 +166,7 @@ function readDose(tokens: string[], name: string | null): DoseReading {
   let dose: string | null = null;
   let frequency: string | null = null;
   let ambiguous = false;
+  let duration: string | null = null;
 
   for (let ti = 0; ti < tokens.length; ti += 1) {
     const token = tokens[ti];
@@ -158,6 +174,25 @@ function readDose(tokens: string[], name: string | null): DoseReading {
     // "വേറെ ഒരു ചുവന്ന ഗുളിക": ഒരു in front of a name is "a", not a dose.
     // Only "ഒരു ഗുളിക" (right before the tablet word) is "one tablet".
     if (token === "ഒരു" && !isHead(tokens[ti + 1] ?? "")) continue;
+
+    // "അഞ്ച് ദിവസത്തേക്ക്" (for five days): a course length, not a dose.
+    const nextTok = tokens[ti + 1] ?? "";
+    if (isNumberWord(token) && /^(ദിവസ|ആഴ്ച|മാസ)/.test(nextTok)) {
+      duration = `${token} ${nextTok}`;
+      ti += 1;
+      continue;
+    }
+    // "പത്ത് യൂണിറ്റ്" (ten units): insulin, a dose as said.
+    if (isNumberWord(token) && /^(യൂണിറ്റ|unit)/i.test(nextTok)) {
+      dose = `${token} ${nextTok}`;
+      ti += 1;
+      continue;
+    }
+    // "ഒന്നര" (one and a half), "കാൽ" (quarter): a dose.
+    if (FRACTIONS.includes(token)) {
+      dose = token;
+      continue;
+    }
 
     // Half is always a dose.
     if (isHalf(token)) {
@@ -204,7 +239,7 @@ function readDose(tokens: string[], name: string | null): DoseReading {
     }
   }
 
-  return { dose, frequency, ambiguous };
+  return { dose, frequency, ambiguous, duration };
 }
 
 /** Every time of day she said, in her order: "രാവിലെ", or "morning night". */
@@ -312,7 +347,17 @@ export function extract(transcript: string): VisitRecord {
   const bareClause = new Map<Medicine, string>();
   // Named in a list ("ഗുളികയും സിറപ്പും"): two things, even with no details yet.
   const listedRows = new Set<Medicine>();
+  let carry: Medicine | null = null;
   for (const sentence of sentences(normalizeMl(transcript))) {
+    // "ബാക്കി ഗുളികകളെല്ലാം മാറ്റാൻ പറഞ്ഞു. നിർത്തിക്കോളാൻ.": a sentence that is
+    // only a stop or a change is about the tablet just before it.
+    const only = tokenize(sentence);
+    if (carry && !only.some(isHead) && findStatus(sentence) !== "new" && findTests(only).length === 0 && !findNextVisit(only) && only.length <= 4) {
+      const st = findStatus(sentence);
+      carry.status = st;
+      if (st === "stopped") carry.dose = null;
+      continue;
+    }
     // The medicine the last clause was about: a clause after a comma that names
     // no tablet ("…, നിർത്താൻ പറഞ്ഞു") is still about it.
     let last: Medicine | null = null;
@@ -435,6 +480,7 @@ export function extract(transcript: string): VisitRecord {
             spokenName,
             dose: status === "stopped" ? null : reading.dose,
             frequency: reading.frequency ?? timing,
+            duration: reading.duration ?? null,
             status,
             confirmation: "unconfirmed",
             reasks: 0,
@@ -446,6 +492,14 @@ export function extract(transcript: string): VisitRecord {
           // "പകുതിയാക്കി" (halved) implies a previous dose we were never told.
           if (status === "changed") medicine.previousDose = null;
           if (ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
+          // Once a week, or only when needed: "how many times a day?" doesn't apply.
+          const when = whenKind(segment);
+          if (when && status !== "stopped") {
+            medicine.when = when;
+            medicine.frequency = whenPhrase(tokens, when) ?? medicine.frequency;
+            medicine.confirmation = "confirmed";
+            medicine.ambiguity = undefined;
+          }
           // A stop with a "not" ("നിർത്താൻ പറഞ്ഞില്ല"): speech recognition once
           // heard "പറഞ്ഞില്ല" for "പറഞ്ഞു". Never decide that from one word: ask.
           if (stopIsNegated(tokenize(segment))) medicine.ambiguity = "stop_or_continue";
@@ -470,6 +524,7 @@ export function extract(transcript: string): VisitRecord {
         // whose colours follow.
         group = !name.includes(" ") ? last : null;
         bareClause.set(last, clause);
+        carry = last;
         if (listed) listedRows.add(last);
       }
     }
@@ -604,4 +659,14 @@ export function stopIsNegated(raw: string[]): boolean {
     // "നിർത്തണ്ട"/"നിർത്തേണ്ട": no need to stop. (Not "ഇനി കഴിക്കണ്ട", which is a stop.)
     return k === 0 && /(ണ്ട|േണ്ട)$/.test(w);
   });
+}
+
+/** Her words for a weekly or as-needed schedule: "ആഴ്ചയിൽ ഒരിക്കൽ ഞായറാഴ്ച", "വേദന ഉള്ളപ്പോൾ മാത്രം". */
+function whenPhrase(tokens: string[], when: "weekly" | "as_needed"): string | null {
+  const i = tokens.findIndex((t) =>
+    when === "weekly" ? /^(ആഴ്ചയിൽ|ആഴ്ചയില്)/.test(t) : /^(ആവശ്യമുള്ളപ്പോൾ|ഉള്ളപ്പോൾ|ഉള്ളപ്പൊ|വരുമ്പോൾ)/.test(t),
+  );
+  if (i === -1) return null;
+  const from = when === "weekly" ? i : Math.max(0, i - 1);
+  return tokens.slice(from, Math.min(tokens.length, i + 3)).filter((t) => !isHead(t)).join(" ");
 }
