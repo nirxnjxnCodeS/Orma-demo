@@ -2,7 +2,7 @@
 
 export type MedicineStatus = "new" | "continued" | "changed" | "stopped";
 export type Confirmation = "unconfirmed" | "asking" | "confirmed";
-export type Ambiguity = "count_or_frequency" | "name_collision";
+export type Ambiguity = "count_or_frequency" | "name_collision" | "stop_or_continue";
 
 export type Medicine = {
   id: string;

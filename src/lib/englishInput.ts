@@ -271,13 +271,14 @@ export function extractEnglish(transcript: string): VisitRecord {
       };
       if (status === "changed") medicine.previousDose = null;
       if (read.ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
+      if (/ (not|don't|dont|didn't|didnt|never|no need to) ([a-z']+ ){0,3}(stop|discontinue)/.test(` ${seg.join(" ")} `)) medicine.ambiguity = "stop_or_continue";
       record.medicines.push(medicine);
     }
   }
   return record;
 }
 
-type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "date" | "unclear"; value: string | null };
+type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "continued" | "date" | "unclear"; value: string | null };
 
 /** Reads an English answer to one of Orma's questions. Never guesses. */
 export function readAnswerEn(answer: string): Reading {
@@ -289,6 +290,7 @@ export function readAnswerEn(answer: string): Reading {
   if (/ (not|don't|dont|didn't|didnt|never) ([a-z']+ ){0,3}(stop|stopped)/.test(text)) return { kind: "unclear", value: null };
   if (/ (stop|stopped|discontinued|no more) /.test(text)) return { kind: "stopped", value: null };
   if (/ (changed|change|reduced|increased|halved) /.test(text)) return { kind: "changed", value: null };
+  if (/ (same|same as before|continue|continued|still taking|keep taking) /.test(text)) return { kind: "continued", value: null };
 
   const freq = findFrequencyEn(tokens);
   if (freq) return { kind: "frequency", value: freq };

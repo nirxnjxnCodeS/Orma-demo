@@ -96,6 +96,17 @@ export function questionFor(medicine: Medicine): Question {
     };
   }
 
+  // She said "stop" with a "not" (or recognition heard one). Stopped, or still
+  // taking it as before? Built from approved labels only.
+  if (medicine.ambiguity === "stop_or_continue") {
+    return {
+      kind: "medicine",
+      medicineId: medicine.id,
+      ml: `${name}, ${fill(STRINGS.confirm.nameCollision.ml, { nameA: STRINGS.status.stopped.ml, nameB: STRINGS.status.same.ml })}`,
+      en: `${name}: ${fill(STRINGS.confirm.nameCollision.en, { nameA: STRINGS.status.stopped.en.toLowerCase(), nameB: STRINGS.status.same.en.toLowerCase() })}`,
+    };
+  }
+
   if (medicine.ambiguity === "name_collision" && medicine.collidesWith) {
     // Same name twice: say each with its own timing so the question makes sense.
     const sameName = medicine.collidesWith.startsWith(medicine.spokenName);
@@ -157,7 +168,7 @@ export function nextQuestion(record: VisitRecord): Question | null {
   return null;
 }
 
-type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "date" | "unclear"; value: string | null };
+type Reading = { kind: "count" | "frequency" | "stopped" | "changed" | "continued" | "date" | "unclear"; value: string | null };
 
 /**
  * Reads a spoken answer. Deterministic, and deliberately willing to return
@@ -179,6 +190,8 @@ export function readAnswer(answer: string): Reading {
     return { kind: "stopped", value: null };
   }
   if (["മാറ്റ", "കുറ", "ചേഞ്ച", "change"].some((s) => lower.includes(s))) return { kind: "changed", value: null };
+  // "പഴയതുപോലെ" (same as before), "തുടരണം" (continue): still taking it.
+  if (["പഴയതുപോലെ", "പഴയപോലെ", "തുടര"].some((s) => lower.includes(s))) return { kind: "continued", value: null };
 
   // Frequency: a number carrying, or followed by, the "times" marker.
   const timesIndex = tokens.findIndex((t) => t.includes(TIMES_MARKER));
@@ -310,6 +323,9 @@ export function applyAnswer(
         break;
       case "changed":
         updated.status = "changed";
+        break;
+      case "continued":
+        updated.status = "continued";
         break;
       default:
         break;
