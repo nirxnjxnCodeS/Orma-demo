@@ -433,6 +433,9 @@ export function extract(transcript: string): VisitRecord {
           // "പകുതിയാക്കി" (halved) implies a previous dose we were never told.
           if (status === "changed") medicine.previousDose = null;
           if (ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
+          // A stop with a "not" ("നിർത്താൻ പറഞ്ഞില്ല"): speech recognition once
+          // heard "പറഞ്ഞില്ല" for "പറഞ്ഞു". Never decide that from one word: ask.
+          if (stopIsNegated(tokenize(segment))) medicine.ambiguity = "stop_or_continue";
           record.medicines.push(medicine);
           return medicine;
         };
