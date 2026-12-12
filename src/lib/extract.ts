@@ -375,7 +375,8 @@ export function extract(transcript: string): VisitRecord {
     let pending: Medicine["status"] | null = null;
 
     for (const clause of clauses(sentence)) {
-      const sentenceTokens = tokenize(clause);
+      // "ഓറഞ്ച് ഗുളിക ഗുളിക": recognition repeats a word; one tablet, not two.
+      const sentenceTokens = tokenize(clause).filter((t, i, all) => i === 0 || t !== all[i - 1]);
 
       // How she feels is kept word for word and flagged, never interpreted.
       if (mentionsSymptom(clause)) (record.mentions ??= []).push(clause);
@@ -539,7 +540,10 @@ export function extract(transcript: string): VisitRecord {
   // note, and Orma asks which tablets.
   record.medicines = record.medicines.filter((m) => {
     const bare = !m.spokenName.includes(" ") && isHead(m.spokenName) && !listedRows.has(m);
-    const says = m.frequency || m.foodKind || m.status !== "new" || (m.dose && !isNumberWord(m.dose));
+    // "ഗുളിക നിർത്തിയോ എന്ന് ഓർമ്മയില്ല" (don't remember if it was stopped): unsure
+    // which tablet and what happened. A note, and Orma asks which tablets.
+    const unsure = /(ഓർമ്മയില്ല|ഓർമയില്ല|അറിയില്ല)/.test(bareClause.get(m) ?? "");
+    const says = !unsure && (m.frequency || m.foodKind || m.status !== "new" || (m.dose && !isNumberWord(m.dose)));
     if (!bare || says) return true;
     const clause = bareClause.get(m);
     if (clause && !isFiller(clause)) (record.notes ??= []).push(clause);

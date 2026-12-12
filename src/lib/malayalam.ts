@@ -124,7 +124,7 @@ export const FOOD_PHRASES = ["ഭക്ഷണം കഴിഞ്ഞ്", "ഭക
 
 /** Tests the doctor ordered. */
 export const TEST_MARKERS = [
-  "ടെസ്റ്റ", "പരിശോധന", "സ്കാൻ", "test", "scan",
+  "ടെസ്റ്റ", "പരിശോധന", "സ്കാൻ", "സ്കാന", "test", "scan", // "സ്കാനും": scan, and
   "എക്സറേ", "എക്സ്റേ", "ഇസിജി", "ഇ.സി.ജി", "ecg", "x-ray", "xray", "നോക്കല",
 ];
 
