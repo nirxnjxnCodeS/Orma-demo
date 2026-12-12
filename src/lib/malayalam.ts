@@ -184,3 +184,28 @@ export function tokenize(sentence: string): string[] {
     .split(/\s+/)
     .filter(Boolean);
 }
+
+/**
+ * Words that mean she is describing how she feels, not what the doctor said:
+ * pain, dizziness, breathlessness, vomiting, fever, a fall. Orma never
+ * advises on these; it keeps her words and tells the family.
+ */
+export const SYMPTOM_STEMS = [
+  "വേദന", "തലകറക്ക", "ശ്വാസംമുട്ട", "ശ്വാസം മുട്ട", "ഛർദ്ദി", "ശർദ്ദി", "പനി", "ക്ഷീണ",
+  "ബോധം", "വീണു", "ചൊറിച്ചിൽ", "നീര്", "നെഞ്ചിടിപ്പ്", "തളർച്ച",
+];
+export const SYMPTOM_EN = /\b(pain|ache|aches|headache|dizzy|dizziness|faint|fainted|breath|breathless|breathing|vomit|vomiting|fever|fell|fall|bleeding|swelling|swollen|rash|itching|itchy|chest|palpitations|tired|weak|weakness)\b/i;
+
+export function mentionsSymptom(text: string): boolean {
+  return SYMPTOM_STEMS.some((s) => text.includes(s)) || SYMPTOM_EN.test(text);
+}
+
+/** Answers that carry nothing to keep: yes, no, I don't know, a hum. */
+export function isFiller(text: string): boolean {
+  const t = text.trim().replace(/[.,!?।]+/g, "").toLowerCase();
+  if (t.replace(/\s/g, "").length < 3) return true;
+  return [
+    "അതെ", "ഉവ്വ്", "ഇല്ല", "ശരി", "ഹ്മ്മ്", "ആ", "എനിക്കറിയില്ല", "അറിയില്ല", "ഓർമ്മയില്ല",
+    "yes", "no", "ok", "okay", "hmm", "i don't know", "dont know", "i dont know", "not sure",
+  ].includes(t);
+}

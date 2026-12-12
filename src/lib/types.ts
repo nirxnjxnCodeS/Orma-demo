@@ -44,6 +44,11 @@ export type VisitRecord = {
    * word for word, so nothing she said is thrown away.
    */
   notes?: string[];
+  /**
+   * What she said about how she feels (pain, dizziness, a fall), word for
+   * word. Orma never advises on it; the family is told.
+   */
+  mentions?: string[];
   /** Dominant language of the utterance, excluding English clinical words. */
   dominantLanguage: "ml" | "en" | "other";
 };

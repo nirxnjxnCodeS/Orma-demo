@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { isFiller } from "./malayalam";
+import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
@@ -178,6 +179,24 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       let draft = extract(transcript);
 
+      let silent = 0;
+
+      let gaveUpOnSilence = false;
+
+      let toldAboutSymptom = false;
+
+      /** She said how she feels: on an English call, Orma says to tell family or a doctor. Never advice. */
+
+      const saySymptomOnce = async () => {
+
+        if (toldAboutSymptom || !(draft.mentions ?? []).length) return;
+
+        toldAboutSymptom = true;
+
+        if (draft.dominantLanguage === "en") await io.say({ en: STRINGS.symptom.en });
+
+      };
+
       // Demo-only limit: Orma says so aloud rather than going silent, then shows
       // the record and stops.
       if (draft.dominantLanguage === "other") {
@@ -193,7 +212,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const extra = extract(said);
         const found = extra.medicines.length > 0 || extra.tests.length > 0 || Boolean(extra.nextVisitRaw);
         if (!found) {
-          draft = { ...draft, notes: [...(draft.notes ?? []), said.trim()] };
+          draft = keepWhatSheSaid(draft, said, false);
           setRecord(draft);
           return false;
         }
@@ -205,6 +224,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
             ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` })),
           ],
           tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
+          mentions: [...(draft.mentions ?? []), ...(extra.mentions ?? [])],
+          notes: [...(draft.notes ?? []), ...(extra.notes ?? [])],
           ...(extra.nextVisitRaw && !draft.nextVisit
             ? { nextVisitRaw: extra.nextVisitRaw, nextVisitConfirmation: "unconfirmed" as const, nextVisitReasks: 0 }
             : {}),
@@ -217,11 +238,13 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       // Keep her words, and ask for the tablets directly rather than reading
       // back an empty list.
       if (draft.medicines.length === 0) {
-        draft = { ...draft, notes: [transcript.trim()] };
+        draft = { ...draft, notes: draft.notes?.length || draft.mentions?.length ? draft.notes : [transcript.trim()] };
       }
       setRecord(draft);
       setSheetOpen(true);
       await wait(600);
+
+      await saySymptomOnce();
 
       setPhase("CONFIRMING");
       for (let attempt = 0; attempt < 2 && draft.medicines.length === 0; attempt += 1) {
@@ -262,9 +285,25 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
           const result = applyAnswer(draft, q, answer);
           draft = result.record;
-          // She may mention a test while answering about the next visit.
-          const tests = extract(answer).tests.filter((t) => !draft.tests.includes(t));
-          if (tests.length > 0) draft = { ...draft, tests: [...draft.tests, ...tests] };
+
+          // Her own question, a symptom or words Orma couldn't place are kept.
+
+          draft = keepWhatSheSaid(draft, answer, result.outcome === "confirmed");
+
+          await saySymptomOnce();
+
+          // Three non-answers in a row (silence, "yes", "I don't know"): she may have
+          // stepped away or can't hear. Stop asking; rows stay unconfirmed, the call closes politely.
+
+          silent = answer.trim() && !isFiller(answer) ? 0 : silent + 1;
+
+          if (silent >= 3) {
+
+            gaveUpOnSilence = true;
+
+            break;
+
+          }
           setRecord(draft);
 
           if (result.outcome === "reask") {
@@ -287,7 +326,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       await confirmAll();
 
       // "Did the doctor say anything else?" — up to two rounds.
-      for (let round = 0; round < 2; round += 1) {
+      for (let round = 0; round < 2 && !gaveUpOnSilence; round += 1) {
         await io.say(STRINGS.confirm.anythingElse);
         const more = await io.listen("anythingElse", round);
         if (saysNothingMore(more)) break;
@@ -463,7 +502,12 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       let finalRecord: VisitRecord = record;
       let notified = false;
-      if (nextKind === "visit") finalRecord = await runVisit(io);
+      if (nextKind === "visit") {
+        finalRecord = await runVisit(io);
+        // She said how she feels: the family is told, as for a missed dose.
+        notified = (finalRecord.mentions ?? []).length > 0;
+        if (notified) setFamilyNotified(true);
+      }
       else if (nextKind === "dose") {
         const out = await runDoseCall(io, record);
         finalRecord = out.record;

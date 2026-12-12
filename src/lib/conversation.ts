@@ -27,6 +27,8 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
+import { isFiller, mentionsSymptom } from "./malayalam";
+import { extract } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
 /** Two tries, then the row is left unconfirmed rather than guessed at. */
@@ -194,14 +196,16 @@ export function readAnswer(answer: string): Reading {
     }
   }
 
+  // A bare number with no marker is exactly the ambiguity we were asking about.
+  // (Checked before dates: "2" alone is not a date.)
+  const bare = tokens.length === 1 ? tokens[0].replace(/[.,!?]+$/, "") : "";
+  if (bare && Object.keys(NUMBER_WORDS).some((n) => bare.startsWith(n))) {
+    return { kind: "unclear", value: bare };
+  }
+
   // A date-ish answer for the next-visit question.
   const afterSpan = text.includes(AFTER_MARKER) && SPAN_UNITS.some((u) => text.includes(u));
   if (text.includes(NEXT_MARKER) || afterSpan || /\d/.test(text)) return { kind: "date", value: text };
-
-  // A bare number with no marker is exactly the ambiguity we were asking about.
-  if (tokens.length === 1 && Object.keys(NUMBER_WORDS).some((n) => tokens[0].startsWith(n))) {
-    return { kind: "unclear", value: tokens[0] };
-  }
 
   return { kind: "unclear", value: null };
 }
@@ -262,16 +266,19 @@ export function applyAnswer(
   const medicines = record.medicines.map((m) => {
     if (m.id !== question.medicineId) return m;
 
-    // English "two" in answer to "how many times a day?" is a frequency. (In
-    // Malayalam a bare number stays unclear: that is the ambiguity itself.)
-    if (
-      reading.kind === "unclear" && reading.value && isEnglishText(answer) &&
-      !m.ambiguity && m.status !== "stopped"
-    ) {
-      return { ...m, frequency: timesFromNumber(reading.value), confirmation: "confirmed" as const };
+    // A bare number answering "how many times a day?" is a frequency. It is
+    // only ambiguous when the question was "tablets, or times?".
+    if (reading.kind === "unclear" && reading.value && !m.ambiguity && m.status !== "stopped") {
+      const english = isEnglishText(answer) || record.dominantLanguage === "en";
+      return {
+        ...m,
+        frequency: english ? timesFromNumber(reading.value) : `${reading.value} ${TIMES_MARKER}`,
+        confirmation: "confirmed" as const,
+      };
     }
 
-    if (reading.kind === "unclear") {
+    // A date is no answer to a medicine question: ask again rather than accept it.
+    if (reading.kind === "unclear" || reading.kind === "date") {
       return { ...m, reasks: m.reasks + 1, confirmation: "unconfirmed" as const };
     }
 
@@ -304,7 +311,7 @@ export function applyAnswer(
 
   const target = medicines.find((m) => m.id === question.medicineId);
   const outcome =
-    reading.kind === "unclear" && target?.confirmation !== "confirmed"
+    (reading.kind === "unclear" || reading.kind === "date") && target?.confirmation !== "confirmed"
       ? target && target.reasks >= MAX_REASKS
         ? ("gaveup" as const)
         : ("reask" as const)
@@ -352,4 +359,23 @@ export function recapLines(record: VisitRecord): Array<{ ml: string; en: string 
     lines.push({ ml, en: join([label.en.replace(/^./, (c) => c.toUpperCase()), next]) });
   }
   return lines.filter((l) => l.ml);
+}
+
+/**
+ * After each answer: keep anything she said that the question didn't use, so
+ * nothing is lost. How she feels goes to `mentions` (the family is told); a
+ * question of her own, or words Orma couldn't place, go to `notes`.
+ */
+export function keepWhatSheSaid(record: VisitRecord, answer: string, used: boolean): VisitRecord {
+  const said = answer.trim();
+  if (!said) return record;
+  let out = record;
+  const tests = extract(said).tests.filter((t) => !out.tests.includes(t));
+  if (tests.length > 0) out = { ...out, tests: [...out.tests, ...tests] };
+  if (mentionsSymptom(said) && !(out.mentions ?? []).includes(said)) {
+    out = { ...out, mentions: [...(out.mentions ?? []), said] };
+  } else if (!used && !isFiller(said) && !(out.notes ?? []).includes(said)) {
+    out = { ...out, notes: [...(out.notes ?? []), said] };
+  }
+  return out;
 }

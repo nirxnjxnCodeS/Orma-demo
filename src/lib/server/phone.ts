@@ -124,6 +124,8 @@ class PhoneSession {
         this.familyNotified = out.notified;
       } else {
         this.record = await runVisitFlow(io, hooks);
+        // She said how she feels: the family is told, as for a missed dose.
+        this.familyNotified = (this.record.mentions ?? []).length > 0;
       }
     } catch {
       this.endedEarly = true;
