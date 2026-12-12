@@ -79,12 +79,31 @@ export const STATUS_STEMS: ReadonlyArray<{
   { stem: "പകുതിയാക്ക", status: "changed" },   // pakuthiyaakk- : halved
   { stem: "മാറ്റ", status: "changed" },         // maatt- : changed
   { stem: "കൂട്ട", status: "changed" },         // koott- : increased
-  { stem: "കുറ", status: "changed" },           // kur- : reduced
   { stem: "ചേഞ്ച", status: "changed" },         // "change", said in English
   { stem: "ആക്കി", status: "changed" },         // aakki : made it (half, morning, before food)
   { stem: "മാക്കി", status: "changed" },         // "ഒരു നേരമാക്കി", "രണ്ടെണ്ണമാക്കി": made it once, made it two
   { stem: "change", status: "changed" },
 ];
+
+/**
+ * "മാറ്റമില്ല" (no change), "മാറ്റണ്ട" (don't change), "don't change": the
+ * change word with a "not" means she still takes it as before (audit H5).
+ */
+const NO_CHANGE = /(മാറ്റമില്ല|മാറ്റം\s*ഇല്ല|മാറ്റിയില്ല|മാറ്റണ്ട|മാറ്റേണ്ട|മാറ്റരുത്|മാറ്റിയിട്ടില്ല|കുറച്ചില്ല|കുറയ്ക്കണ്ട|കുറയ്ക്കേണ്ട|\bno change|\bnot change|\bdon'?t change|\bdo not change|\bunchanged|\bnot changed|\bsame as before)/i;
+export const saysNoChange = (text: string): boolean => NO_CHANGE.test(text);
+
+/**
+ * "കുറച്ചു" (reduced) is also "a few": "കുറച്ചു ദിവസം" is a few days, and
+ * "കുറവ്" is "less". Only the reducing verb counts as a change.
+ */
+export function saysReduced(tokens: string[]): boolean {
+  return tokens.some((t, i) => {
+    if (t.startsWith("കുറയ്ക്ക") || t.startsWith("കുറച്ചിട്ട")) return true;
+    if (!t.startsWith("കുറച്ച")) return false;
+    const next = tokens[i + 1] ?? "";
+    return !/^(ദിവസ|നാൾ|സമയ|നേരം|ആഴ്ച|മാസ|വെള്ള|ഭക്ഷണ)/.test(next);
+  });
+}
 
 /** Time-of-day words, kept verbatim in the record when present. */
 export const TIME_OF_DAY = [

@@ -15,7 +15,7 @@
  * next applet in the flow (Hangup).
  */
 
-import { contextFor, sessionFor } from "./phone";
+import { contextFor, onHangUp, sessionFor } from "./phone";
 import { STRINGS } from "@/strings";
 import { speakForPhone, transcribe } from "./sarvam";
 
@@ -25,6 +25,7 @@ export type MediaSocket = {
   close(): void;
   on(event: "message", listener: (data: unknown) => void): unknown;
   on(event: "close", listener: () => void): unknown;
+  on(event: "error", listener: (err: Error) => void): unknown;
 };
 
 export type Speech = {
@@ -257,7 +258,8 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
       if (pcm && pcm.length > 0) {
         words = await speech.hear(to16kWav(pcm), s.lang).catch(() => "");
       }
-      console.log("[voicebot] heard:", words || "(nothing)");
+      // Patient's words stay out of the log unless PHONE_DEBUG=1 (audit M8).
+      console.log("[voicebot] heard:", process.env.PHONE_DEBUG === "1" ? words || "(nothing)" : `${words.length} chars`);
       s.hear(words);
     }
   };
@@ -286,10 +288,20 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
     }
     switch (msg.event) {
       case "start": {
+        if (session) return; // one call per socket: a second start is ignored (audit M7)
         streamSid = msg.stream_sid ?? msg.start?.stream_sid ?? msg.streamSid ?? "";
         const callSid = msg.start?.call_sid ?? streamSid;
-        console.log("[voicebot] start", callSid);
-        session = sessionFor(callSid, contextFor(callSid, msg.start?.custom_parameters?.ctx));
+        const ctx = contextFor(callSid, msg.start?.custom_parameters?.ctx);
+        // Only calls Orma placed get a session; anyone dialling the ExoPhone is
+        // hung up on, unless inbound is switched on (audit H1, H2).
+        if (!ctx && process.env.ORMA_ALLOW_INBOUND !== "1") {
+          console.log("[voicebot] unknown call, closing");
+          ws.close();
+          return;
+        }
+        console.log("[voicebot] start");
+        session = sessionFor(callSid, ctx);
+        onHangUp(callSid, () => ws.close());
         void drive();
         break;
       }
@@ -306,4 +318,5 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
     }
   });
   ws.on("close", stop);
+  ws.on("error", () => stop());
 }

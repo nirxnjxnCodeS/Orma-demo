@@ -27,7 +27,7 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
-import { FRACTIONS, TIME_OF_DAY, isFiller, isNegatedTimes, mentionsSymptom, whenKind } from "./malayalam";
+import { FRACTIONS, saysNoChange, saysReduced, TIME_OF_DAY, isFiller, isNegatedTimes, mentionsSymptom, whenKind } from "./malayalam";
 import { extract, stopIsNegated } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
@@ -56,10 +56,11 @@ const needsFood = (m: Medicine) =>
 export function saysNothingMore(answer: string): boolean {
   const text = normalizeMl(answer.trim());
   if (!text) return true;
-  if (isEnglishText(text)) return saysNothingMoreEn(text);
-  // Anything she names is more, even inside "…, വേറെ ഒന്നും ഇല്ല".
+  // Anything she names is more, even inside "…, വേറെ ഒന്നും ഇല്ല" or
+  // "nothing else except the yellow tablet" (audit H7).
   const more = extract(text);
   if (more.medicines.length > 0 || more.tests.length > 0) return false;
+  if (isEnglishText(text)) return saysNothingMoreEn(text);
   return NOTHING_MORE.some((w) => text.includes(w));
 }
 
@@ -198,7 +199,8 @@ export function readAnswer(answer: string): Reading {
     if (stopIsNegated(tokens)) return { kind: "unclear", value: null };
     return { kind: "stopped", value: null };
   }
-  if (["മാറ്റ", "കുറ", "ചേഞ്ച", "change"].some((s) => lower.includes(s))) return { kind: "changed", value: null };
+  if (saysNoChange(lower)) return { kind: "continued", value: null };
+  if (["മാറ്റ", "ചേഞ്ച", "change"].some((s) => lower.includes(s)) || saysReduced(tokens)) return { kind: "changed", value: null };
   // "പഴയതുപോലെ" (same as before), "തുടരണം" (continue): still taking it.
   if (["പഴയതുപോലെ", "പഴയപോലെ", "തുടര"].some((s) => lower.includes(s))) return { kind: "continued", value: null };
 

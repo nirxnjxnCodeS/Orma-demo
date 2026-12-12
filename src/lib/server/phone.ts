@@ -210,6 +210,8 @@ type Store = {
   /** context id by callSid, known as soon as Exotel accepts the call request. */
   bySid: Map<string, string>;
   finished: CallLog[];
+  /** Closes a live call's audio socket, by callSid: the dashboard's hang-up button (audit M5). */
+  closers?: Map<string, () => void>;
 };
 
 /** Survives Next's dev-mode module reloads. */
@@ -254,7 +256,33 @@ export function bindCall(callSid: string, contextId: string): void {
 
 /** The context id for a connecting call: bound by callSid, or passed as a stream parameter. */
 export function contextFor(callSid: string, param?: string | null): string | null {
-  return store().bySid.get(callSid) ?? param ?? null;
+  const s = store();
+  const bound = s.bySid.get(callSid);
+  if (bound) return bound;
+  // A stream parameter counts only if it names a call this server placed.
+  return param && s.contexts.has(param) ? param : null;
+}
+
+/** The voicebot tells us how to close this call's socket. */
+export function onHangUp(callSid: string, close: () => void): void {
+  const s = store();
+  (s.closers ??= new Map()).set(callSid, close);
+}
+
+/** The dashboard hung up: end the session and the phone line. */
+export function hangUpContext(contextId: string): boolean {
+  const s = store();
+  const sid = s.byContext.get(contextId);
+  const session = sid ? s.sessions.get(sid) : null;
+  if (!session || !sid) {
+    const ctx = s.contexts.get(contextId);
+    if (ctx && !ctx.failure) ctx.failure = "You ended the call before it connected.";
+    return Boolean(ctx);
+  }
+  if (!session.done) session.finish(true);
+  s.closers?.get(sid)?.();
+  s.closers?.delete(sid);
+  return true;
 }
 
 /**

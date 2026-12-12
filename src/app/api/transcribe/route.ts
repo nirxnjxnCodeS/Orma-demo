@@ -27,6 +27,8 @@ export async function POST(request: Request) {
     const incoming = await request.formData();
     const audio = incoming.get("audio");
     if (!(audio instanceof Blob)) return Response.json({ transcript: "", error: "no audio" });
+    // One spoken turn is well under this; larger is not a turn (audit M1).
+    if (audio.size > 10 * 1024 * 1024) return Response.json({ transcript: "", error: "audio too long" }, { status: 413 });
 
     const form = new FormData();
     form.append("file", audio, "turn.wav");

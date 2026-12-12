@@ -75,7 +75,9 @@ function write(key: string, value: unknown) {
 }
 
 export const loadCalls = (): CallLog[] => read<CallLog[]>(CALLS_KEY, []);
-export const saveCall = (log: CallLog) => write(CALLS_KEY, [...loadCalls(), log]);
+/** Saving the same call twice (a polled result landing twice) keeps one copy (audit M6). */
+export const saveCall = (log: CallLog) =>
+  write(CALLS_KEY, [...loadCalls().filter((c) => !log.id || c.id !== log.id), log]);
 export const clearCalls = () => write(CALLS_KEY, []);
 
 export const loadPatient = (): Patient => ({ ...DEFAULT_PATIENT, ...read<Partial<Patient>>(PATIENT_KEY, {}) });

@@ -164,12 +164,20 @@ export function createLiveIO(
     async say(line) {
       if (cancelled) return;
       onSubtitle(line);
-      const res = await fetch("/api/speak", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: line.ml ?? line.en, lang }),
-      });
-      const data = await res.json();
+      // A network blip or a bad reply must not stop the call: the caption is
+      // already on screen, so carry on without the audio (audit M9).
+      let data: { audio?: string } = {};
+      try {
+        const res = await fetch("/api/speak", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: line.ml ?? line.en, lang }),
+        });
+        data = await res.json();
+      } catch {
+        await new Promise((r) => setTimeout(r, 1500));
+        return;
+      }
       if (!data.audio) return;
       await new Promise<void>((resolve) => {
         const audio = new Audio(`data:audio/mp3;base64,${data.audio}`);

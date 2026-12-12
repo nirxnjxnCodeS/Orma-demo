@@ -14,7 +14,7 @@ import { isFiller, isRepeatRequest } from "./malayalam";
 import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
-import { referTo, tookItEn } from "./englishInput";
+import { referTo, tookItEn, tookIt } from "./englishInput";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import type { CallIO } from "./io";
@@ -236,7 +236,7 @@ export async function runDoseFlow(
       en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.spokenName)),
     });
     const answer = await io.listen(`dose-${target.id}`, attempt);
-    if ((answer.includes(STRINGS.doseCall.taken.ml) || tookItEn(answer))) {
+    if (tookIt(answer)) {
       const next = mark("taken");
       hooks.onRecord?.(next);
       await io.say(STRINGS.confirm.goodbye);
