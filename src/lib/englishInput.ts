@@ -56,9 +56,9 @@ export function tokenizeEn(text: string): string[] {
 
 /** True when the words are mostly English letters (no Malayalam script). */
 export function isEnglishText(text: string): boolean {
-  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
-  const ml = (text.match(/[ഀ-ൿ]/g) ?? []).length;
-  return latin > 0 && latin > ml;
+  // Any Malayalam at all means the Malayalam reader: "sugar test ഉം blood test ഉം"
+  // is Malayalam with English words in it, not English.
+  return /[A-Za-z]/.test(text) && !/[\u0D00-\u0D7F]/.test(text);
 }
 
 function sentencesEn(text: string): string[] {

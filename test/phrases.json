@@ -1,0 +1,669 @@
+{
+ "source": "Written by Manjusha from real Kerala speech, 12 Dec 2026. Do not edit the Malayalam.",
+ "phrases": [
+  {
+   "id": "T01",
+   "what": "New medicine, one tablet in the morning",
+   "said": "പുതിയ മരുന്ന് ഒരു ഗുളിക രാവിലെ.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T02",
+   "what": "New medicine, twice a day, said as one word",
+   "said": "പുതിയ ഗുളിക രണ്ടു നേരം",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T03",
+   "what": "New medicine, half a tablet",
+   "said": "പുതിയ കുളിക അരേഷ്",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": "Speech-to-text error word for tablet (കുളിക) is not read as a tablet yet"
+  },
+  {
+   "id": "T04",
+   "what": "New medicine, 'two times' where speech recognition writes the number as a digit",
+   "said": "പുതിയ ഗുളിക രണ്ട് പ്രാവശ്യം",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T05",
+   "what": "New medicine, before food",
+   "said": "പുതിയ കുരുക്ക് കഴിക്കണേ മുന്നേ",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": "Not a tablet word (കുരുക്ക്); Orma asks which tablets"
+  },
+  {
+   "id": "T06",
+   "what": "New medicine, after food, at night",
+   "said": "പുതിയ ഗുളിക ഭക്ഷണത്തിനു ശേഷം രാത്രി.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T07",
+   "what": "Three medicines in one breath, no pauses",
+   "said": "പച്ച, വെള്ള, പിങ്ക് ഗുളിക",
+   "medicines": 3,
+   "statuses": [
+    "new",
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T08",
+   "what": "Two medicines: one continues unchanged, one is new",
+   "said": "വെള്ള ഗുളിക പഴയതുപോലെ തന്നെ, മഞ്ഞ ഗുളിക പുതിയതാണ് രാത്രി കഴിക്കണം",
+   "medicines": 2,
+   "statuses": [
+    "continued",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T09",
+   "what": "Four medicines, one sentence each",
+   "said": "വെള്ള ഗുളിക രാവിലെ കഴിക്കണം. പിങ്ക് ഗുളിക രാത്രി കഴിക്കണം. മഞ്ഞ ഗുളിക ഉച്ചയ്ക്ക് കഴിക്കണം. പച്ച ഗുളിക രണ്ടുനേരം കഴിക്കണം.",
+   "medicines": 4,
+   "statuses": [
+    "new",
+    "new",
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T10",
+   "what": "Two white tablets with different timings",
+   "said": "വെള്ള ഗുളിക രാവിലെ കഴിക്കണം. പിന്നെ ഒരു വെള്ള ഗുളിക രാത്രിയും കഴിക്കണം.",
+   "medicines": 2,
+   "statuses": [
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": true,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T11",
+   "what": "She repeats the same medicine twice",
+   "said": "വെള്ള ഗുളിക രണ്ടുനേരം കഴിക്കണം. ആ വെള്ള ഗുളിക രണ്ടുനേരം തന്നെ.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T12",
+   "what": "A tablet and a syrup",
+   "said": "വെള്ള ഗുളിക രാവിലെ കഴിക്കണം. ചുമയ്ക്കുള്ള സിറപ്പ് രാത്രി കഴിക്കണം.",
+   "medicines": 2,
+   "statuses": [
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T13",
+   "what": "Medicine, then a bare 'two' with no unit",
+   "said": "പിങ്ക് ഗുളിക രണ്ട് കഴിക്കാൻ പറഞ്ഞു.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": true,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T14",
+   "what": "The word 'two' said before the medicine name",
+   "said": "രണ്ട് വെള്ള ഗുളിക കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": true,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T15",
+   "what": "The words 'two times' said as one word",
+   "said": "മഞ്ഞ ഗുളിക രണ്ടുനേരം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T16",
+   "what": "The words 'two pieces' (a count word)",
+   "said": "മഞ്ഞ ഗുളിക രണ്ടെണ്ണം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T17",
+   "what": "One medicine with a bare 'two', another with 'one time'",
+   "said": "വെള്ള ഗുളിക രണ്ട്, പിങ്ക് ഗുളിക ഒരു നേരം.",
+   "medicines": 2,
+   "statuses": [
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": true,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T18",
+   "what": "The word 'tablet' said in English, the rest in Malayalam",
+   "said": "ഷുഗറിന്റെ tablet രാവിലെ കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T19",
+   "what": "The word 'stop' said in English",
+   "said": "പിങ്ക് ഗുളിക stop ചെയ്യാൻ പറഞ്ഞു.",
+   "medicines": 1,
+   "statuses": [
+    "stopped"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T20",
+   "what": "The words 'BP tablet' said in English letters",
+   "said": "BP tablet രാവിലെ ഒരെണ്ണം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T21",
+   "what": "The words 'morning' and 'night' said in English",
+   "said": "വെള്ള ഗുളിക morning ഉം night ഉം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T22",
+   "what": "The words 'sugar test' and 'blood test' said in English",
+   "said": "sugar test ഉം blood test ഉം ചെയ്യണം.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 2,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T23",
+   "what": "A tablet's dose was reduced",
+   "said": "വെള്ള ഗുളിക കുറച്ചു, ഇനി അര മതി.",
+   "medicines": 1,
+   "statuses": [
+    "changed"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T24",
+   "what": "A tablet's dose was increased",
+   "said": "ഷുഗറിന്റെ ഗുളിക കൂട്ടി, ഇനി രണ്ടെണ്ണം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "changed"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T25",
+   "what": "A tablet moved from morning to night",
+   "said": "വെള്ള ഗുളിക രാവിലെ ആയിരുന്നു, ഇപ്പോൾ രാത്രിയിലേക്ക് മാറ്റി.",
+   "medicines": 1,
+   "statuses": [
+    "changed"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T26",
+   "what": "She says the old and the new dose together (was one, now two)",
+   "said": "പിങ്ക് ഗുളിക ഒരെണ്ണം ആയിരുന്നു, ഇപ്പോൾ രണ്ടെണ്ണമാക്കി മാറ്റി.",
+   "medicines": 1,
+   "statuses": [
+    "changed"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T27",
+   "what": "One tablet changed, another unchanged",
+   "said": "വെള്ള ഗുളിക കുറച്ചു, മഞ്ഞ ഗുളിക പഴയതുപോലെ തന്നെ.",
+   "medicines": 2,
+   "statuses": [
+    "changed",
+    "continued"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T28",
+   "what": "The doctor told her to stop one tablet",
+   "said": "മഞ്ഞ ഗുളിക ഇനി കഴിക്കണ്ട, നിർത്താൻ പറഞ്ഞു.",
+   "medicines": 1,
+   "statuses": [
+    "stopped"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T29",
+   "what": "Stopped one tablet and started another, in one breath",
+   "said": "മഞ്ഞ ഗുളിക നിർത്തി, പച്ച ഗുളിക പുതിയതായി രണ്ടുനേരം തുടങ്ങി.",
+   "medicines": 2,
+   "statuses": [
+    "stopped",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T30",
+   "what": "She says 'don't take it any more'",
+   "said": "ആ നീല ഗുളിക ഇനി കഴിക്കണ്ട.",
+   "medicines": 1,
+   "statuses": [
+    "stopped"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T31",
+   "what": "A blood test, and come back after two weeks",
+   "said": "ബ്ലഡ് ടെസ്റ്റ് ചെയ്യണം, രണ്ടാഴ്ച കഴിഞ്ഞ് വരണം.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 1,
+   "nextVisit": true,
+   "known": null
+  },
+  {
+   "id": "T32",
+   "what": "Come back 'next month'",
+   "said": "അടുത്ത മാസം വീണ്ടും വരണം എന്ന് പറഞ്ഞു.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": true,
+   "known": null
+  },
+  {
+   "id": "T33",
+   "what": "Come back on a named weekday",
+   "said": "അടുത്ത തിങ്കളാഴ്ച വരണം.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": true,
+   "known": null
+  },
+  {
+   "id": "T34",
+   "what": "A scan, and bring the report next time",
+   "said": "സ്കാൻ എടുക്കണം, റിപ്പോർട്ടുമായി അടുത്ത തവണ വരണം.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 1,
+   "nextVisit": true,
+   "known": null
+  },
+  {
+   "id": "T35",
+   "what": "A medicine and a test in the same sentence",
+   "said": "വെള്ള ഗുളിക രാവിലെ കഴിക്കണം, ഷുഗർ ടെസ്റ്റ് ചെയ്യണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 1,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T36",
+   "what": "She only says the doctor said her sugar is high",
+   "said": "ഷുഗർ കൂടുതലാണ് എന്നാണ് ഡോക്ടർ പറഞ്ഞത്.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T37",
+   "what": "She says she doesn't remember",
+   "said": "എനിക്ക് ഓർമ്മയില്ല, ഡോക്ടർ എന്താ പറഞ്ഞതെന്ന് മറന്നുപോയി.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T38",
+   "what": "She talks about something else (family news)",
+   "said": "മോൻ ദുബായിൽ നിന്ന് അടുത്ത മാസം വരും, അവൻ വിളിച്ചിരുന്നു.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": "\"Son comes next month\" is read as a next visit; Orma asks to confirm it"
+  },
+  {
+   "id": "T39",
+   "what": "She says only 'the usual ones'",
+   "said": "സാധാരണ കഴിക്കുന്നതൊക്കെ തന്നെ.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T40",
+   "what": "She says 'the sugar tablet', twice a day",
+   "said": "ഷുഗറിന്റെ ഗുളിക രണ്ടുനേരം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T41",
+   "what": "She says 'the thyroid one in the morning'",
+   "said": "തൈറോയ്ഡിന്റെ ഗുളിക രാവിലെ.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T42",
+   "what": "She says 'the same tablets as last time, plus one at noon'",
+   "said": "കഴിഞ്ഞ തവണത്തെ ഗുളികകൾ തന്നെ, പിന്നെ ഉച്ചയ്ക്ക് ഒരെണ്ണം കൂടി.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T43",
+   "what": "The word for tablet heard as the word for bath (real case, 30 Nov)",
+   "said": "വെള്ള കുളി രാവിലെ കഴിക്കണം.",
+   "medicines": 0,
+   "statuses": [],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T44",
+   "what": "A medicine name cut in half by a pause",
+   "said": "വെള്ള ഗു രാവിലെ കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": "Half a word (ഗു) is not read as a tablet yet; Orma asks which tablets"
+  },
+  {
+   "id": "T45",
+   "what": "Background noise: only half the sentence arrives",
+   "said": "പിങ്ക് ഗുളിക രണ്ടു നേ",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": true,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T46",
+   "what": "Before food for one tablet, after food for another",
+   "said": "വെള്ള ഗുളിക ഭക്ഷണത്തിനു മുൻപ് കഴിക്കണം, പിങ്ക് ഗുളിക ഭക്ഷണം കഴിഞ്ഞ് കഴിക്കണം.",
+   "medicines": 2,
+   "statuses": [
+    "new",
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T47",
+   "what": "No food instruction at all",
+   "said": "നീല ഗുളിക രാത്രി ഒരെണ്ണം കഴിക്കണം.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  },
+  {
+   "id": "T48",
+   "what": "A long, rambling answer with the medicine at the end",
+   "said": "അത് പിന്നെ ഡോക്ടറെ കാണാൻ പോയപ്പോൾ ഒരുപാട് നേരം കാത്തിരിക്കേണ്ടി വന്നു, മോള് കൂടെ വന്നിരുന്നു, എന്നിട്ട് ഡോക്ടർ ഒരു വെള്ള ഗുളിക രാത്രി കഴിക്കണം എന്ന് പറഞ്ഞു.",
+   "medicines": 1,
+   "statuses": [
+    "new"
+   ],
+   "asksTwoOrTimes": false,
+   "sameNameClash": false,
+   "tests": 0,
+   "nextVisit": false,
+   "known": null
+  }
+ ]
+}
