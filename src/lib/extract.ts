@@ -100,6 +100,9 @@ function medicineSegments(tokens: string[]): string[][] {
 function findStatus(sentence: string): Medicine["status"] {
   const text = sentence.toLowerCase();
   const words = tokenize(sentence);
+  // "നിർത്താൻ പറഞ്ഞില്ല" (wasn't told to stop), "നിർത്തിയില്ല", "നിർത്തണ്ട" (don't stop):
+  // a stop with a "not" is the opposite. Read it as still taking it; Orma still asks.
+  if (stopIsNegated(words)) return "continued";
   if (words.includes(ANY_MORE) && words.some((w) => STOP_WORDS.includes(w))) return "stopped";
   for (const { stem, status } of STATUS_STEMS) {
     if (text.includes(stem)) return status;
@@ -148,8 +151,12 @@ function readDose(tokens: string[], name: string | null): DoseReading {
   let frequency: string | null = null;
   let ambiguous = false;
 
-  for (const token of tokens) {
+  for (let ti = 0; ti < tokens.length; ti += 1) {
+    const token = tokens[ti];
     if (nameTokens.has(token)) continue;
+    // "വേറെ ഒരു ചുവന്ന ഗുളിക": ഒരു in front of a name is "a", not a dose.
+    // Only "ഒരു ഗുളിക" (right before the tablet word) is "one tablet".
+    if (token === "ഒരു" && !isHead(tokens[ti + 1] ?? "")) continue;
 
     // Half is always a dose.
     if (isHalf(token)) {
@@ -559,4 +566,19 @@ function mergeRepeats(medicines: Medicine[]): Medicine[] {
 /** "ഗുളികയും" → "ഗുളിക", "സിറപ്പും" → "സിറപ്പ്": the word without "-ും" (and). */
 function withoutAnd(name: string): string {
   return name.replace(/യും$/, "").replace(/ും$/, "്");
+}
+
+/** A stop word followed by a "not": "നിർത്താൻ പറഞ്ഞില്ല", "നിർത്തിയില്ല", "നിർത്തണ്ട", "stop ചെയ്യണ്ട". */
+export function stopIsNegated(raw: string[]): boolean {
+  const words = raw.map((w) => w.replace(/[.,!?।]+$/, ""));
+  const i = words.findIndex((w) => w.startsWith("നിർത്ത") || w.startsWith("സ്റ്റോപ്പ") || w.toLowerCase() === "stop");
+  if (i === -1) return false;
+  return words.slice(i).some((w, k) => {
+    // The "not" must be on the stop itself or on "said"/"did" ("നിർത്തിയില്ല",
+    // "നിർത്താൻ പറഞ്ഞില്ല", "stop ചെയ്തില്ല"), not on "remember" ("ഓർമ്മയില്ല").
+    if (/ില്ല$/.test(w) && /^(നിർത്ത|പറഞ്ഞ|ചെയ്ത|സ്റ്റോപ്പ)/.test(w)) return true;
+    if (w === "ഇല്ല" && k <= 2) return true;
+    // "നിർത്തണ്ട"/"നിർത്തേണ്ട": no need to stop. (Not "ഇനി കഴിക്കണ്ട", which is a stop.)
+    return k === 0 && /(ണ്ട|േണ്ട)$/.test(w);
+  });
 }
