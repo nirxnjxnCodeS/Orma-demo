@@ -86,6 +86,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   const haloMode = idle ? "idle" : phase === "RINGING" ? "ringing" : "live";
   const hasRecord = record.medicines.length > 0;
   const notes = record.notes ?? [];
+  const mentions = record.mentions ?? [];
   const confirmedCount = record.medicines.filter((m) => m.confirmation === "confirmed").length;
 
   // D shows the state machine (presenter aid).
@@ -293,7 +294,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
           In {patient.name}&apos;s own words — never turned into a drug name.
         </p>
 
-        {!hasRecord && notes.length === 0 ? (
+        {!hasRecord && notes.length === 0 && mentions.length === 0 ? (
           <div className="mt-10 border-t border-rule pt-10">
             <p className="font-serif text-[1.6rem] text-ink-3 italic">Nothing written down yet.</p>
             <p className="mt-2 max-w-[40ch] text-ink-2">
@@ -343,10 +344,26 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               />
             </div>
 
+            {mentions.length > 0 && (
+              <div className="animate-rise mt-8 rounded-2xl border border-st-stopped/40 bg-st-stopped/[0.06] p-5" role="alert">
+                <p className="text-[0.95rem] font-bold text-st-stopped">
+                  {patient.name} said how she is feeling. Orma doesn&apos;t give advice: the family has been told.
+                </p>
+                <ul className="mt-2 space-y-3">
+                  {mentions.map((n, i) => (
+                    <li key={i}>
+                      <p lang="ml" className="text-[1.05rem] leading-relaxed text-ink">{n}</p>
+                      <p className="font-serif text-[1rem] text-ink-2 italic"><En text={n} /></p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {notes.length > 0 && (
               <div className="animate-rise mt-8 border-t border-rule pt-5">
                 <p className="text-[0.9rem] text-ink-2">
-                  Also said — no tablet Orma could name, so kept word for word
+                  Also said, kept word for word (questions, and anything Orma couldn&apos;t place)
                 </p>
                 <ul className="mt-2 space-y-3">
                   {notes.map((n, i) => (

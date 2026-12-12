@@ -174,6 +174,13 @@ export const STRINGS = {
     },
   },
 
+  // When she says how she feels (pain, dizziness, a fall). Orma never advises.
+  // English only for now. PENDING PRODUCT-OWNER: a Malayalam line; until then a
+  // Malayalam call says nothing here, and the family is still told.
+  symptom: {
+    en: "Please tell your family or your doctor about that. I'll let your family know too.",
+  },
+
   // Demo-only limitation. Spoken in English so the line never goes silent.
   unsupportedLanguage: {
     en: "I'm still learning that language. Your record is on screen.",

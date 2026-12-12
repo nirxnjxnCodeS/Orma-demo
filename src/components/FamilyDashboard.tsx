@@ -117,6 +117,33 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
         </section>
       ) : (
         <>
+          {lastVisit && (lastVisit.record.mentions ?? []).length > 0 && (
+            <section className="animate-rise mt-10 max-w-[58rem] rounded-2xl border border-st-stopped/40 bg-st-stopped/[0.06] p-6" role="alert">
+              <p className="font-serif text-[1.6rem] leading-snug text-st-stopped">
+                {`${patient.callsThem} mentioned how she is feeling on the call on ${fmtDate(lastVisit.startedAt)}.`}
+              </p>
+              <ul className="mt-3 space-y-2">
+                {(lastVisit.record.mentions ?? []).map((m, i) => (
+                  <li key={i} className="text-[1.05rem] text-ink">
+                    “<En text={m} />”
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[0.98rem] text-ink-2">
+                Orma doesn&apos;t give medical advice. You might want to call {patient.callsThem}
+                {patient.phone ? (
+                  <>
+                    {" "}on{" "}
+                    <a className="font-bold text-st-stopped underline underline-offset-4" href={`tel:${patient.phone.replace(/[^\d+]/g, "")}`}>
+                      {patient.phone}
+                    </a>
+                  </>
+                ) : null}{" "}
+                or her doctor.
+              </p>
+            </section>
+          )}
+
           <Hero
             who={patient.callsThem}
             phone={patient.phone}

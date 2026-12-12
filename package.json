@@ -10,6 +10,7 @@
     "simulate": "node scripts/simulate-call.mjs",
     "test": "node scripts/test-extract.mjs",
     "test:phrases": "tsx scripts/test-phrases.ts",
+    "test:calls": "tsx scripts/test-calls.mts",
     "phone": "tsx server/phone-server.mjs"
   },
   "dependencies": {

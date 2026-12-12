@@ -12,6 +12,7 @@
  */
 
 import { emptyRecord, type Medicine, type VisitRecord } from "./types";
+import { isFiller, mentionsSymptom } from "./malayalam";
 
 const NUMBERS: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
@@ -151,12 +152,29 @@ function findTestEn(tokens: string[]): string | null {
 }
 
 /**
+ * "Metformin 500", "amlodipine 5 mg": a word followed by a strength is a
+ * medicine she named. Kept exactly as said, never looked up.
+ */
+function namedAt(tokens: string[]): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i + 1 < tokens.length; i += 1) {
+    const w = tokens[i];
+    const n = tokens[i + 1];
+    const strength = /^\d{2,4}$/.test(n) || (/^\d+$/.test(n) && /^(mg|mcg|ml|units?)$/.test(tokens[i + 2] ?? "")) || /^\d+(mg|mcg|ml)$/.test(n);
+    if (!strength || !/^[a-z]{4,}$/.test(w)) continue;
+    if (STOP.has(w) || HEADS.includes(w) || TIME_OF_DAY.includes(w) || w in NUMBERS || DETERMINERS.includes(w) || SPAN_UNITS.includes(w)) continue;
+    out.add(i);
+  }
+  return out;
+}
+
+/**
  * Where each medicine's words start: walk back from the head noun over its
  * name and dose, stopping at a connector, a frequency or food word, or the
  * previous medicine.
  */
-function segmentsEn(tokens: string[]): string[][] {
-  const heads = tokens.map((t, i) => (isHead(t) ? i : -1)).filter((i) => i >= 0);
+function segmentsEn(tokens: string[], named: Set<number> = new Set()): string[][] {
+  const heads = tokens.map((t, i) => (isHead(t) || named.has(i) ? i : -1)).filter((i) => i >= 0);
   if (heads.length === 0) return [];
   const starts = heads.map((h, k) => {
     const floor = k === 0 ? 0 : heads[k - 1] + 1;
@@ -172,8 +190,13 @@ function segmentsEn(tokens: string[]): string[][] {
 }
 
 function nameAndDose(tokens: string[]): { name: string; dose: string | null; ambiguous: boolean } | null {
-  const h = tokens.findIndex(isHead);
+  const named = namedAt(tokens);
+  const h = tokens.findIndex((t, i) => isHead(t) || named.has(i));
   if (h === -1) return null;
+  if (named.has(h)) {
+    const unit = /^(mg|mcg|ml|units?)$/.test(tokens[h + 2] ?? "") ? ` ${tokens[h + 2]}` : "";
+    return { name: tokens[h], dose: `${tokens[h + 1]}${unit}`, ambiguous: false };
+  }
   const mods: string[] = [];
   let dose: string | null = null;
   for (let i = h - 1; i >= 0 && mods.length < 3; i -= 1) {
@@ -220,7 +243,12 @@ export function extractEnglish(transcript: string): VisitRecord {
     const next = findNextVisitEn(tokens);
     if (next) record.nextVisitRaw = next;
 
-    for (const seg of segmentsEn(tokens)) {
+    if (mentionsSymptom(sentence)) (record.mentions ??= []).push(sentence.trim());
+    const segs = segmentsEn(tokens, namedAt(tokens));
+    if (segs.length === 0 && !test && !next && !mentionsSymptom(sentence) && !isFiller(sentence)) {
+      (record.notes ??= []).push(sentence.trim());
+    }
+    for (const seg of segs) {
       const read = nameAndDose(seg);
       if (!read) continue;
       const status = findStatusEn(seg);

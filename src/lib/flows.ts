@@ -10,7 +10,8 @@
  */
 
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { isFiller } from "./malayalam";
+import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { referTo, tookItEn } from "./englishInput";
 import { emptyRecord, type VisitRecord } from "./types";
@@ -47,6 +48,24 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
 
   let draft = extract(transcript);
 
+  let silent = 0;
+
+  let gaveUpOnSilence = false;
+
+  let toldAboutSymptom = false;
+
+  /** She said how she feels: on an English call, Orma says to tell family or a doctor. Never advice. */
+
+  const saySymptomOnce = async () => {
+
+    if (toldAboutSymptom || !(draft.mentions ?? []).length) return;
+
+    toldAboutSymptom = true;
+
+    if (draft.dominantLanguage === "en") await io.say({ en: STRINGS.symptom.en });
+
+  };
+
   if (draft.dominantLanguage === "other") {
     show(draft);
     await io.say({ en: STRINGS.unsupportedLanguage.en });
@@ -59,7 +78,7 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
     const extra = extract(said);
     const found = extra.medicines.length > 0 || extra.tests.length > 0 || Boolean(extra.nextVisitRaw);
     if (!found) {
-      draft = { ...draft, notes: [...(draft.notes ?? []), said.trim()] };
+      draft = keepWhatSheSaid(draft, said, false);
       show(draft);
       return false;
     }
@@ -68,6 +87,8 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
       ...draft,
       medicines: [...draft.medicines, ...extra.medicines.map((m, i) => ({ ...m, id: `m${offset + i + 1}` }))],
       tests: [...draft.tests, ...extra.tests.filter((t) => !draft.tests.includes(t))],
+      mentions: [...(draft.mentions ?? []), ...(extra.mentions ?? [])],
+      notes: [...(draft.notes ?? []), ...(extra.notes ?? [])],
       ...(extra.nextVisitRaw && !draft.nextVisit
         ? { nextVisitRaw: extra.nextVisitRaw, nextVisitConfirmation: "unconfirmed" as const, nextVisitReasks: 0 }
         : {}),
@@ -76,8 +97,10 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
     return true;
   };
 
-  if (draft.medicines.length === 0) draft = { ...draft, notes: [transcript.trim()] };
+  if (draft.medicines.length === 0) draft = { ...draft, notes: draft.notes?.length || draft.mentions?.length ? draft.notes : [transcript.trim()] };
   show(draft);
+
+  await saySymptomOnce();
 
   phase("CONFIRMING");
   for (let attempt = 0; attempt < 2 && draft.medicines.length === 0; attempt += 1) {
@@ -111,8 +134,25 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
 
       const result = applyAnswer(draft, q, answer);
       draft = result.record;
-      const tests = extract(answer).tests.filter((t) => !draft.tests.includes(t));
-      if (tests.length > 0) draft = { ...draft, tests: [...draft.tests, ...tests] };
+
+      // Her own question, a symptom or words Orma couldn't place are kept.
+
+      draft = keepWhatSheSaid(draft, answer, result.outcome === "confirmed");
+
+      await saySymptomOnce();
+
+      // Three non-answers in a row (silence, "yes", "I don't know"): she may have
+      // stepped away or can't hear. Stop asking; rows stay unconfirmed, the call closes politely.
+
+      silent = answer.trim() && !isFiller(answer) ? 0 : silent + 1;
+
+      if (silent >= 3) {
+
+        gaveUpOnSilence = true;
+
+        break;
+
+      }
       show(draft);
 
       if (result.outcome === "reask") {
@@ -130,7 +170,7 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
 
   await confirmAll();
 
-  for (let round = 0; round < 2; round += 1) {
+  for (let round = 0; round < 2 && !gaveUpOnSilence; round += 1) {
     await io.say(STRINGS.confirm.anythingElse);
     const more = await io.listen("anythingElse", round);
     if (saysNothingMore(more)) break;

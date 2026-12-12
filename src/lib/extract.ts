@@ -30,6 +30,8 @@ import {
   STOP_WORDS,
   WAS_MARKER,
   isTimesWord,
+  isFiller,
+  mentionsSymptom,
   AFTER_MARKER,
   SPAN_UNITS,
   dominantLanguage,
@@ -286,18 +288,49 @@ export function extract(transcript: string): VisitRecord {
     for (const clause of clauses(sentence)) {
       const sentenceTokens = tokenize(clause);
 
-      for (const test of findTests(sentenceTokens)) if (!record.tests.includes(test)) record.tests.push(test);
+      // How she feels is kept word for word and flagged, never interpreted.
+      if (mentionsSymptom(clause)) (record.mentions ??= []).push(clause);
+
+      const tests = findTests(sentenceTokens);
+      for (const test of tests) if (!record.tests.includes(test)) record.tests.push(test);
       const next = findNextVisit(sentenceTokens);
       if (next) record.nextVisitRaw = next;
 
-      const segments = medicineSegments(sentenceTokens).filter((t) => findName(t));
+      let segments = medicineSegments(sentenceTokens).filter((t) => findName(t));
+      // "മെറ്റ്ഫോർമിൻ 500": a word followed by a strength is a medicine she named.
+      if (segments.length === 0) {
+        const named = namedWithStrength(sentenceTokens);
+        if (named) {
+          index += 1;
+          const m: Medicine = {
+            id: `m${index}`,
+            spokenName: named.name,
+            dose: named.strength,
+            frequency: readDose(sentenceTokens, named.name).frequency ?? findTiming(clause),
+            status: findStatus(clause),
+            confirmation: "unconfirmed",
+            reasks: 0,
+            food: findFood(clause)?.food ?? null,
+            foodKind: findFood(clause)?.kind ?? null,
+            foodConfirmation: "unconfirmed",
+            foodReasks: 0,
+          };
+          record.medicines.push(m);
+          last = m;
+          continue;
+        }
+      }
 
       if (segments.length === 0) {
         if (sentenceTokens.length > 0 && sentenceTokens.length <= 2 && sentenceTokens.every((t) => COLOURS.includes(t))) {
           colours.push(...sentenceTokens);
           continue;
         }
-        if (last) attach(last, sentenceTokens, clause, lastWas);
+        const used = last ? attach(last, sentenceTokens, clause, lastWas) : false;
+        // Anything else she said is kept, word for word, so nothing is lost.
+        if (!used && tests.length === 0 && !next && !mentionsSymptom(clause) && !isFiller(clause)) {
+          (record.notes ??= []).push(clause);
+        }
         continue;
       }
 
@@ -358,17 +391,18 @@ export function extract(transcript: string): VisitRecord {
  * "വെള്ള ഗുളിക കുറച്ചു, ഇനി അര മതി" (changed, half),
  * "പിങ്ക് ഗുളിക ഒരെണ്ണം ആയിരുന്നു, ഇപ്പോൾ രണ്ടെണ്ണമാക്കി മാറ്റി" (was one, now two).
  */
-function attach(m: Medicine, tokens: string[], clause: string, wasBefore: boolean): void {
+function attach(m: Medicine, tokens: string[], clause: string, wasBefore: boolean): boolean {
   const status = findStatus(clause);
   const { dose, frequency } = readDose(tokens, null);
   const timing = findTiming(clause);
   const food = findFood(clause);
+  if (status === "new" && !dose && !frequency && !timing && !food) return false;
 
   if (status === "stopped") {
     m.status = "stopped";
     m.dose = null;
     m.ambiguity = undefined;
-    return;
+    return true;
   }
   if (status === "changed" || wasBefore) {
     // What she said first was the old value; this clause is the new one.
@@ -387,6 +421,24 @@ function attach(m: Medicine, tokens: string[], clause: string, wasBefore: boolea
     m.food = food.food;
     m.foodKind = food.kind;
   }
+  return true;
+}
+
+/**
+ * A medicine she names with its strength: "മെറ്റ്ഫോർമിൻ 500", "Metformin 500 mg".
+ * The name is her word as said; Orma never looks it up.
+ */
+function namedWithStrength(tokens: string[]): { name: string; strength: string } | null {
+  for (let i = 0; i + 1 < tokens.length; i += 1) {
+    const word = tokens[i];
+    const num = tokens[i + 1];
+    if (!/^\d{2,4}$/.test(num) && !/^\d+(mg|mcg|ml)$/i.test(num)) continue;
+    if (/^\d/.test(word) || isNumberWord(word) || isHead(word) || isTimesWord(word)) continue;
+    if (TIME_OF_DAY.some((t) => word.startsWith(t)) || COLOURS.includes(word) || word.length < 4) continue;
+    const unit = tokens[i + 2] && /^(mg|mcg|ml|എംജി|മില്ലിഗ്രാം)$/i.test(tokens[i + 2]) ? ` ${tokens[i + 2]}` : "";
+    return { name: word, strength: `${num}${unit}` };
+  }
+  return null;
 }
 
 /** "വെള്ള ഗുളിക രണ്ടുനേരം. ആ വെള്ള ഗുളിക രണ്ടുനേരം തന്നെ." is one tablet, said twice. */
