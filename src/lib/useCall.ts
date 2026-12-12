@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
@@ -301,6 +301,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         if (merge(more)) await confirmAll();
       }
 
+      // Read back what was written down, in her words, before closing.
+      for (const line of recapLines(draft)) await io.say(line);
       await io.say(STRINGS.confirm.closing);
       if (draft.medicines.some((m) => m.status !== "stopped")) {
         await io.say(STRINGS.confirm.reminderPromise);
@@ -558,6 +560,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         setListening(state.listening);
         setFamilyNotified(state.familyNotified);
         setPhase(state.status === "ringing" ? "RINGING" : state.phase);
+        if (state.problem) {
+          setProblem(state.problem);
+          setSubtitle(null);
+        }
         if (state.status === "done") {
           if (phonePollRef.current) clearInterval(phonePollRef.current);
           phonePollRef.current = null;

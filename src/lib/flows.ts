@@ -10,7 +10,7 @@
  */
 
 import { STRINGS } from "@/strings";
-import { applyAnswer, nextQuestion, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { referTo, tookItEn } from "./englishInput";
 import { emptyRecord, type VisitRecord } from "./types";
@@ -141,6 +141,8 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}): Promise<V
     if (merge(more)) await confirmAll();
   }
 
+  // Read back what was written down, in her words, before closing.
+  for (const line of recapLines(draft)) await io.say(line);
   await io.say(STRINGS.confirm.closing);
   if (draft.medicines.some((m) => m.status !== "stopped")) await io.say(STRINGS.confirm.reminderPromise);
   await io.say(STRINGS.confirm.goodbye);

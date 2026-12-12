@@ -195,8 +195,8 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   {mode === "voice" && hint && !interim && (
                     <div className="mt-3 border-t border-white/10 pt-3 text-left">
                       <p className="text-[0.75rem] font-bold tracking-wide text-halo uppercase">Try saying</p>
-                      <p lang="ml" className="mt-1 text-[0.98rem] leading-relaxed text-call-fg">{hint.ml}</p>
-                      {hint.en && hint.en !== hint.ml && (
+                      <p lang={hint.ml ? "ml" : "en"} className="mt-1 text-[0.98rem] leading-relaxed text-call-fg">{hint.ml ?? hint.en}</p>
+                      {hint.ml && hint.en && hint.en !== hint.ml && (
                         <p className="mt-1 font-serif text-[0.95rem] text-call-dim italic">{hint.en}</p>
                       )}
                     </div>

@@ -26,6 +26,8 @@ export type CallContext = {
   createdAt: number;
   /** The language the caller speaks; Malayalam unless chosen otherwise. */
   lang?: CallLang;
+  /** Set when the call ended before Orma's line connected: busy, no answer, a wrong Voicebot URL. */
+  failure?: string;
 };
 
 export type LiveState = {
@@ -39,8 +41,10 @@ export type LiveState = {
   question: Question | null;
   askingId: string | null;
   familyNotified: boolean;
-  /** Orma is waiting for her answer (the Voicemail step is recording). */
+  /** Orma is waiting for her answer. */
   listening: boolean;
+  /** Why the call never reached Orma, for the screen. */
+  problem?: string;
   startedAt: number;
 };
 
@@ -86,14 +90,18 @@ class PhoneSession {
       this.pending.push(line);
       this.lines.push({ who: "orma", ml: line.ml, en: line.en, at: Date.now() });
     },
-    listen: () =>
+    listen: (key) =>
       new Promise<string>((resolve) => {
+        this.listenKey = key;
         this.answer = resolve;
         this.wake();
       }),
     amplitude: () => 0,
     stop: () => this.hear(""),
   };
+
+  /** Which question she is answering, so the line can wait longer on open questions. */
+  listenKey = "";
 
   get lang(): CallLang {
     return this.ctx.lang ?? "ml";
@@ -208,6 +216,28 @@ function store(): Store {
   return g.__ormaPhone;
 }
 
+const RING_TIMEOUT_MS = 75_000;
+
+/**
+ * Exotel says the call ended, but its audio never reached us. Say why on the
+ * screen instead of leaving it on "Ringing…".
+ */
+export function failCall(callSid: string, status: string): void {
+  const s = store();
+  const id = s.bySid.get(callSid);
+  const ctx = id ? s.contexts.get(id) : null;
+  if (!ctx || s.byContext.has(ctx.id) || ctx.failure) return;
+  const st = status.toLowerCase();
+  ctx.failure =
+    st === "busy"
+      ? "Her line was busy. Try again in a minute."
+      : st === "no-answer"
+        ? "No answer. Try again, or check her number."
+        : st === "failed"
+          ? "The call didn't go through. Check her number and that it is whitelisted in Exotel."
+          : "The call connected but Orma's line didn't. Check the tunnel address and the Voicebot URL in Exotel.";
+}
+
 export function createContext(kind: CallKind, record: VisitRecord, to: string, lang: CallLang = "ml"): CallContext {
   const ctx = { id: randomUUID().slice(0, 12), kind, record, to, createdAt: Date.now(), lang };
   store().contexts.set(ctx.id, ctx);
@@ -250,6 +280,27 @@ export function liveByContext(contextId: string): LiveState | null {
   const session = sid ? s.sessions.get(sid) : null;
   if (session) return session.live();
   if (!ctx) return null;
+  // Ringing with no audio for too long: unanswered, or Orma's line never connected.
+  if (!ctx.failure && Date.now() - ctx.createdAt > RING_TIMEOUT_MS) {
+    ctx.failure = "No answer. If her phone did ring and she picked up, Orma's line didn't connect: check the tunnel and the Voicebot URL.";
+  }
+  if (ctx.failure) {
+    return {
+      contextId,
+      callSid: null,
+      status: "done",
+      kind: ctx.kind,
+      phase: "ENDED",
+      lines: [],
+      record: ctx.kind === "visit" ? emptyRecord : ctx.record,
+      question: null,
+      askingId: null,
+      familyNotified: false,
+      listening: false,
+      startedAt: ctx.createdAt,
+      problem: ctx.failure,
+    };
+  }
   return {
     contextId,
     callSid: null,

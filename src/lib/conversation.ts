@@ -312,3 +312,44 @@ export function applyAnswer(
 
   return { record: { ...record, medicines }, outcome };
 }
+
+/**
+ * The read-back at the end of a visit call: one line per medicine, then the
+ * next visit, so she hears what Orma wrote down.
+ *
+ * Built only from her own words (name, dose, how often, as she said them) and
+ * approved labels (before/after food, stopped, changed, not confirmed). No new
+ * sentences. Parts are joined with commas, lines end in a full stop.
+ */
+export function recapLines(record: VisitRecord): Array<{ ml: string; en: string }> {
+  const bare = (t: string | null | undefined) => (t ?? "").trim().replace(/[.,!?।]+$/, "");
+  const join = (parts: Array<string | null | undefined>) => {
+    const text = parts.map(bare).filter(Boolean).join(", ");
+    return text ? `${text.replace(/^[a-z]/, (c) => c.toUpperCase())}.` : "";
+  };
+  const lines: Array<{ ml: string; en: string }> = [];
+
+  for (const m of record.medicines) {
+    const food = m.foodKind === "before" ? STRINGS.record.beforeFood : m.foodKind === "after" ? STRINGS.record.afterFood : null;
+    const status =
+      m.status === "stopped" ? STRINGS.status.stopped : m.status === "changed" ? STRINGS.status.changed : null;
+    const unsure = m.confirmation !== "confirmed" ? STRINGS.confirmation.unconfirmed : null;
+    if (m.status === "stopped") {
+      lines.push({ ml: join([m.spokenName, status?.ml]), en: join([m.spokenName, status?.en.toLowerCase()]) });
+      continue;
+    }
+    lines.push({
+      ml: join([m.spokenName, m.dose, m.frequency, food?.ml, status?.ml, unsure?.ml]),
+      en: join([m.spokenName, m.dose, m.frequency, food?.en, status?.en.toLowerCase(), unsure?.en.toLowerCase()]),
+    });
+  }
+
+  const next = bare(record.nextVisitRaw ?? record.nextVisit);
+  if (next) {
+    const label = STRINGS.record.nextVisit;
+    // Her answer often already starts "അടുത്ത തവണ…" (next time); don't say it twice.
+    const ml = next.includes(label.ml) ? `${next}.` : join([label.ml, next]);
+    lines.push({ ml, en: join([label.en.replace(/^./, (c) => c.toUpperCase()), next]) });
+  }
+  return lines.filter((l) => l.ml);
+}

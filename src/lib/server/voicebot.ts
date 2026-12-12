@@ -16,6 +16,7 @@
  */
 
 import { contextFor, sessionFor } from "./phone";
+import { STRINGS } from "@/strings";
 import { speakForPhone, transcribe } from "./sarvam";
 
 /** The parts of a `ws` WebSocket we use (no type dependency on the package). */
@@ -42,6 +43,12 @@ const RATE = 8000;
 /** Outgoing chunks: a multiple of 320 bytes and at least 3.2 KB (Exotel's rule). */
 const CHUNK = 3200;
 const PAUSE_MS = Number(process.env.PHONE_PAUSE_MS || 2500);
+/**
+ * Open questions ("what did the doctor say?") get a longer pause: an older
+ * speaker stops to remember the next tablet mid-list, and that isn't the end.
+ */
+const LONG_PAUSE_MS = Number(process.env.PHONE_LONG_PAUSE_MS || 3500);
+const OPEN_QUESTIONS = ["utterance", "anythingElse", "whichTablets"];
 const NO_SPEECH_MS = 9000;
 const MAX_TURN_MS = 25000;
 /** Packets louder than this are never treated as background noise. */
@@ -101,6 +108,17 @@ function rms(pcm: Buffer): number {
   return Math.sqrt(sum / n);
 }
 
+/** Every fixed line Orma says, in both languages. Medicine questions are not here: they carry her words. */
+const FIXED_LINES = new Set<string>(
+  Object.values(STRINGS).flatMap((group) =>
+    Object.values(group as Record<string, unknown>).flatMap((v) => {
+      const line = v as { ml?: unknown; en?: unknown };
+      return [line?.ml, line?.en].filter((t): t is string => typeof t === "string" && !t.includes("{"));
+    }),
+  ),
+);
+const voiceCache = new Map<string, Promise<Buffer | null>>();
+
 export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpeech): void {
   let streamSid = "";
   let closed = false;
@@ -111,6 +129,7 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
   // Listening state for the current turn.
   let turn: {
     resolve: (pcm: Buffer | null) => void;
+    pause: number;
     elapsed: number;
     floor: number;
     floorN: number;
@@ -119,6 +138,22 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
     pre: Buffer[];
     frames: Buffer[];
   } | null = null;
+
+  /** Fixed lines ("One moment", "Take care") are made once and reused. */
+  const voiceFor = (text: string, lang: "ml" | "en"): Promise<Buffer | null> => {
+    const key = `${lang}:${text}`;
+    const hit = voiceCache.get(key);
+    if (hit) return hit;
+    const made = speech.speak(text, lang).catch(() => null);
+    if (FIXED_LINES.has(text)) {
+      voiceCache.set(key, made);
+      // A failed one isn't kept, so the next call tries again.
+      void made.then((b) => {
+        if (!b) voiceCache.delete(key);
+      });
+    }
+    return made;
+  };
 
   const send = (msg: object) => {
     if (!closed) ws.send(JSON.stringify(msg));
@@ -160,19 +195,19 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
       if (t.pre.length > 4) t.pre.shift();
     }
 
-    if (t.started && t.elapsed - t.lastVoice > PAUSE_MS) endTurn(Buffer.concat(t.frames));
+    if (t.started && t.elapsed - t.lastVoice > t.pause) endTurn(Buffer.concat(t.frames));
     else if (!t.started && t.elapsed > NO_SPEECH_MS) endTurn(null);
     else if (t.started && t.elapsed > MAX_TURN_MS) endTurn(Buffer.concat(t.frames));
   };
 
-  const listen = () =>
+  const listen = (pause: number) =>
     new Promise<Buffer | null>((resolve) => {
-      turn = { resolve, elapsed: 0, floor: 0, floorN: 0, started: false, lastVoice: 0, pre: [], frames: [] };
+      turn = { resolve, pause, elapsed: 0, floor: 0, floorN: 0, started: false, lastVoice: 0, pre: [], frames: [] };
     });
 
   /** Orma says one line; resolves when Exotel reports it played (or a safe timeout). */
-  const play = async (text: string) => {
-    const wav = await speech.speak(text, session?.lang).catch(() => null);
+  const play = async (audio: Promise<Buffer | null>) => {
+    const wav = await audio.catch(() => null);
     if (!wav || closed) return;
     const pcm = wavData(wav);
     for (let off = 0; off < pcm.length; off += CHUNK) {
@@ -201,9 +236,12 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
     if (!s) return;
     while (!closed) {
       await s.waitUntilBlocked(15000);
-      for (const line of s.drain()) {
+      // Make every line's audio at once, then play them in order: the next
+      // line is ready while the current one is still playing, so no gaps.
+      const audio = s.drain().map((line) => voiceFor(line.ml ?? line.en, s.lang));
+      for (const a of audio) {
         if (closed) return;
-        await play(line.ml ?? line.en);
+        await play(a);
       }
       if (s.done) {
         await wait(400);
@@ -213,7 +251,7 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
       }
       if (!s.blocked) continue; // still working out what to say
 
-      const pcm = await listen();
+      const pcm = await listen(OPEN_QUESTIONS.includes(s.listenKey) ? LONG_PAUSE_MS : PAUSE_MS);
       if (closed) return;
       let words = "";
       if (pcm && pcm.length > 0) {
