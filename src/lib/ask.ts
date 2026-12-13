@@ -15,7 +15,8 @@
 import type { Medicine, VisitRecord } from "./types";
 import { buildSchedule, type Slot } from "./schedule";
 import { isEnglishText, referTo } from "./englishInput";
-import { isRepeatRequest } from "./malayalam";
+import { isNoise, isRepeatRequest } from "./malayalam";
+import { saysDone } from "./family";
 import { glossInline } from "./english";
 import { readSymptoms } from "./symptoms";
 
@@ -63,29 +64,31 @@ export const LINES = {
 
 const EN = {
   done: /^((no|nope|ok(ay)?|alright) )?(no|nope|nothing|nothing else|no thanks|no thank you|that'?s all|that is all|that'?s it|ok(ay)?( bye| thanks| thank you)?|thanks?( you)?|thank you|bye|goodbye|done|fine|alright)[.! ]*$/i,
-  whichNow: /\b((which|what) (tablets?|medicines?|pills?|capsules?|one|ones|dose)\b.*\b(now|next|today|tonight|this (morning|afternoon|evening))|(which|what) (should|do|must) i take( now)?|what (should|do) i take|next (tablet|medicine|dose|pill)|time for (my )?(tablet|medicine|pills?)|what now|which one now|what('s| is) (due|next)|tablets? for (now|tonight|this morning))\b/i,
-  didTake: /\b((did|have|had) i (take|taken|took|had|have)|did i (miss|forget)|have i missed|already taken|taken (it|them|my)|took (it|my)) /i,
-  nextVisit: /\b(next (visit|appointment|check ?-?up|review)|when (should|do|will|must|shall|can) i (see|go|visit|meet|come)|see (the|my) doctor|doctor again|come back|go back|appointment|follow ?-?up|when is (my|the) (visit|appointment|checkup))\b/i,
+  whichNow: /\b((which|what) (tablets?|medicines?|pills?|capsules?|one|ones|dose)\b.*\b(now|next|today|tonight|this (morning|afternoon|evening))|(which|what) (should|do|must) i take( now)?|what (should|do) i take|next (tablet|medicine|dose|pill)|time for (my )?(tablet|medicine|pills?)|what now|which one now|what('s| is) (due|next)|tablets? for (now|tonight|this morning)|now which (tablet|one|medicine|pill)s?|which tablets? (i|do i) (have to|need to|should|must) take|ethu (gulika|marunnu)|gulikaya ippo|ippo ethu|ini ethu|raathri ethu)\b/i,
+  didTake: /\b((did|have|had) i (already |just )?(take|taken|took|had|have)|kazhicho|kazhichittundo|marannoo?|did i (miss|forget)|have i missed|already taken|taken (it|them|my)|took (it|my)) /i,
+  nextVisit: /\b(next (visit|appointment|check ?-?up|review)|when (should|do|will|must|shall|can) i (see|go|visit|meet|come)|see (the|my) doctor|doctor again|come back|go back|appointment|follow ?-?up|when is (my|the) (visit|appointment|checkup|review)|review|go to (the )?hospital|hospital again|ennanu kanendathu|hospitalil|doctore enn\w*)\b/i,
   tests: /\b(tests?|scans?|x-?ray|ecg|echo|ultrasound|blood work|lab)\b/i,
-  changed: /\b((what|anything) (did|has) (the )?doctor (change|changed|stop|stopped|add|added|new)|what('s| is| was) (new|changed|different)|what changed|any (changes?|new)|anything (new|changed)|what did (he|she) change)\b/i,
-  list: /\b((what|which) (are|were) (all )?my (tablets|medicines|pills)|all my (tablets|medicines|pills)|how many (tablets|medicines|pills)|list (of )?(my )?(tablets|medicines)|what (tablets|medicines|pills) (am i|do i) (taking|take|on)|my (tablets|medicines|pills)\??$|tell me my (tablets|medicines))\b/i,
+  changed: /\b((what|anything) (did|has) (the )?doctor (change|changed|stop|stopped|add|added|new)|what('s| is| was) (new|changed|different)|what changed|any (changes?|new)|anything (new|changed)|what did (he|she) change|(did|has) (the )?doctor (change|changed|stop|stopped|add|added|give|gave)|did (he|she) (give|add|change|stop)|(tablets?|medicines?|pills?) did (the doctor|he|she) (add|give|stop|change)|new (tablets?|medicines?|pills?)|mattiyathu|mattam)\b/i,
+  list: /\b((what|which) (are|were) (all )?my (tablets|medicines|pills)|all my (tablets|medicines|pills)|how many (tablets|medicines|pills)|list (of )?(my )?(tablets|medicines)|what (tablets|medicines|pills) (am i|do i) (taking|take|on)|my (tablets|medicines|pills)\??$|tell me my (tablets|medicines)|(which|what) (medicines|tablets|pills|meds) am i (on|taking)|^my (tablets|medicines|pills)|what all (tablets|medicines|pills)|(what|which) are the (tablets|medicines|pills) i('m| am) taking|how many tablets? am i|enthokke gulika\w*|marunnukal ethokke)\b/i,
   // Questions about what is safe or what to do: always for the doctor.
-  medical: /\b(with (tea|coffee|milk|alcohol|juice|drinks?|beer|wine)|side ?-?effects?|skip|double|extra|instead|together with|other (medicine|tablet)s?|safe|harm(ful)?|together|at (the same time|once)|allerg\w*|pregnan\w*|stop (taking|it|the)|can i stop|should i stop|reduce|increase|more than|less than|overdose|if i (miss|forget)|i (missed|forgot)\b.*\b(what|should|can)|what (is|are) (it|this|they|the \w+ (tablet|pill)) for|why (do|should|am) i|painkillers?|pain killers?|antibiotic|can i (eat|drink|have)|is it (ok|okay|fine|bad|good) (to|if)|crush|chew|break (it|the))\b/i,
+  medical: /\b(with (tea|coffee|milk|alcohol|juice|drinks?|beer|wine)|side ?-?effects?|skip|double|extra|instead|together with|other (medicine|tablet)s?|safe|harm(ful)?|together|at (the same time|once)|allerg\w*|pregnan\w*|stop (taking|it|the)|can i stop|should i stop|reduce|increase|more than|less than|overdose|if i (miss|forget)|i (missed|forgot)\b.*\b(what|should|can)|what (is|are) (it|this|they|the \w+ (tablet|pill)) for|why (do|should|am) i|painkillers?|pain killers?|antibiotic|can i (eat|drink|have)|is it (ok|okay|fine|bad|good) (to|if)|crush|chew|break (it|the)|make me (sleepy|drowsy|dizzy|tired)|empty stomach|chaa?yayude|kazhikkamo|ozhivakkamo|enthinaa?nu)\b/i,
 };
 const ML = {
   done: /^(ഇല്ല|ഒന്നുമില്ല|ഒന്നും ഇല്ല|മതി|നന്ദി|ശരി|ഓക്കെ|വേണ്ട|അത്രേ ഉള്ളൂ|അത്ര മതി)[.! ]*$/,
-  whichNow: /((ഇപ്പോൾ|ഇപ്പൊ|ഇനി|അടുത്ത|ഇന്ന് രാത്രി|രാത്രി|രാവിലെ|ഉച്ചയ്ക്ക്).*(ഏത്|ഏതു|ഏതാ|എന്ത്).*(ഗുളിക|മരുന്ന)|(ഏത്|ഏതു|ഏതാ) (ഗുളിക|മരുന്ന്|മരുന്നാ)|ഇപ്പോൾ എന്ത് കഴിക്കണം|ഇപ്പോൾ കഴിക്കേണ്ടത്|അടുത്ത ഗുളിക)/,
+  whichNow: /((ഇപ്പോൾ|ഇപ്പൊ|ഇനി|അടുത്ത|ഇന്ന് രാത്രി|രാത്രി|രാവിലെ|ഉച്ചയ്ക്ക്).*(ഏത്|ഏതു|ഏതാ|എന്ത്).*(ഗുളിക|മരുന്ന)|(ഏത്|ഏതു|ഏതാ) (ഗുളിക|മരുന്ന്|മരുന്നാ)|ഇപ്പോൾ എന്ത് കഴിക്കണം|ഇപ്പോൾ കഴിക്കേണ്ടത്|അടുത്ത ഗുളിക|(ഏതാ|ഏത്|ഏതു) (കഴിക്കണ്ടേ|കഴിക്കാനുള്ളത്|കഴിക്കേണ്ടത്|കഴിക്കണം)|സമയമായോ|ഏത് tablet)/,
   didTake: /(കഴിച്ചോ|കഴിച്ചിട്ടുണ്ടോ|കഴിച്ചിരുന്നോ|കഴിച്ചായിരുന്നോ|മറന്നോ|കഴിക്കാൻ മറന്നോ)/,
-  nextVisit: /(ഡോക്ടറെ.*(എന്ന്|എപ്പോൾ|എന്നാണ്|എന്നാ|കാണ)|അടുത്ത (തവണ|പ്രാവശ്യം|വിസിറ്റ്)|ആശുപത്രി.*(എന്ന്|എപ്പോൾ)|എന്നാണ് (പോകേണ്ടത്|വരേണ്ടത്))/,
+  nextVisit: /(ഡോക്ടറെ.*(എന്ന്|എപ്പോൾ|എന്നാണ്|എന്നാ|കാണ)|അടുത്ത (തവണ|പ്രാവശ്യം|വിസിറ്റ്)|ആശുപത്രി.*(എന്ന്|എപ്പോൾ)|എന്നാണ് (പോകേണ്ടത്|വരേണ്ടത്)|ചെക്കപ്പ്|ആശുപത്രിയിൽ പോ|എന്നാ വരാൻ|വരാൻ പറഞ്ഞ|ഇനി എന്നാ)/,
   tests: /(ടെസ്റ്റ്|പരിശോധന|സ്കാൻ|എക്സറേ|ഇസിജി)/,
-  changed: /(എന്താണ് മാറ്റിയത്|എന്ത് മാറ്റം|എന്തു മാറ്റി|മാറ്റങ്ങൾ|മാറ്റിയത് എന്താ|എന്താ മാറ്റിയെ|പുതിയ ഗുളിക|എന്ത് മാറ്റി|എന്താണ് പുതിയത്)/,
-  list: /(എന്തൊക്കെ ഗുളിക|ഏതൊക്കെ ഗുളിക|എത്ര ഗുളിക|എല്ലാ ഗുളിക|ഗുളികകൾ ഏതൊക്കെ|എന്റെ ഗുളികകൾ)/,
-  medical: /(ചായ|കാപ്പി|പാൽ|മദ്യം|കൂടെ കഴിക്കാമോ|ഒരുമിച്ച്|രണ്ടെണ്ണം|കൂടുതൽ കഴിക്കാമോ|നിർത്താമോ|നിർത്തിക്കോട്ടെ|കുഴപ്പമുണ്ടോ|പ്രശ്നമുണ്ടോ|എന്തിനാണ്|എന്തിനുള്ള|സൈഡ് എഫക്ട്|പാർശ്വഫല|ഒഴിവാക്കാമോ|മറന്നാൽ|വേദനസംഹാരി|കഴിക്കാമോ|കഴിക്കാൻ പറ്റുമോ)/,
+  changed: /(എന്താണ് മാറ്റിയത്|എന്ത് മാറ്റം|എന്തു മാറ്റി|മാറ്റങ്ങൾ|മാറ്റിയത് എന്താ|എന്താ മാറ്റിയെ|പുതിയ ഗുളിക|എന്ത് മാറ്റി|എന്താണ് പുതിയത്|നിർത്തിയോ|നിർത്തിയത്|മാറ്റിയോ|പുതിയത്)/,
+  list: /(എന്തൊക്കെ ഗുളിക|ഏതൊക്കെ ഗുളിക|എത്ര ഗുളിക|എല്ലാ ഗുളിക|ഗുളികകൾ ഏതൊക്കെ|എന്റെ ഗുളികകൾ|മരുന്നുകൾ ഏതൊക്കെ|എന്തൊക്കെ മരുന്ന|ഏതൊക്കെ മരുന്ന|എത്ര ഗുളിക)/,
+  medical: /((^|\s)ചായ|കാപ്പി|ഉറക്കം വരുമോ|വീണ്ടും തുടങ്ങാമോ|തുടങ്ങാമോ|പാൽ|മദ്യം|കൂടെ കഴിക്കാമോ|ഒരുമിച്ച്|രണ്ടെണ്ണം|കൂടുതൽ കഴിക്കാമോ|നിർത്താമോ|നിർത്തിക്കോട്ടെ|കുഴപ്പമുണ്ടോ|പ്രശ്നമുണ്ടോ|എന്തിനാണ്|എന്തിനുള്ള|സൈഡ് എഫക്ട്|പാർശ്വഫല|ഒഴിവാക്കാമോ|മറന്നാൽ|വേദനസംഹാരി|കഴിക്കാമോ|കഴിക്കാൻ പറ്റുമോ)/,
 };
 
 /** The tablet she means, matched on her own words for it (or their English gloss). */
+const COLOUR_EN: Record<string, string> = { "വെള്ള": "white", "പിങ്ക്": "pink", "മഞ്ഞ": "yellow", "ചുവന്ന": "red", "ചുവപ്പ്": "red", "നീല": "blue", "പച്ച": "green", "ഓറഞ്ച്": "orange", "കറുത്ത": "black", "ബ്രൗൺ": "brown" };
 export function findTablet(text: string, meds: Medicine[]): Medicine | null {
-  const t = text.toLowerCase();
+  let t = text.toLowerCase();
+  for (const [ml, en] of Object.entries(COLOUR_EN)) if (t.includes(ml)) t += ` ${en} tablet`;
   let best: { m: Medicine; score: number } | null = null;
   for (const m of meds) {
     const names = [m.spokenName, m.label ?? "", glossInline(m.spokenName)].map((n) => n.toLowerCase()).filter(Boolean);
@@ -100,25 +103,36 @@ export function findTablet(text: string, meds: Medicine[]): Medicine | null {
   return best?.m ?? null;
 }
 
+// Malayalam typed or heard in English letters.
+const MANGLISH_URGENT = /\b(nenju ?vedana|nenjil vedana|njan veenu|veenu poyi|shwasam kittunnilla|swasam muttal|bodham poyi)\b/i;
+const MANGLISH_MILD = /\b(thala ?vedana|chuma|pani|jaladosham|vayaru ?vedana|kaal ?vedana|muttu ?vedana|kshheenam|ksheenam|thala ?karakkam)\b/i;
+
 export function intentOf(text: string, meds: Medicine[] = []): Intent {
   const said = text.trim().replace(/\s+/g, " ");
   if (!said) return "empty";
   if (isRepeatRequest(said)) return "repeat";
+  if (isNoise(said)) return "empty";
   const en = isEnglishText(said);
   // A warning sign first: "I have chest pain", "നെഞ്ചുവേദന".
-  if (readSymptoms(said).some((s) => s.level === "now")) return "urgent";
+  if (readSymptoms(said).some((s) => s.level === "now") || MANGLISH_URGENT.test(said)) return "urgent";
   const R = en ? EN : ML;
-  if (R.done.test(said.replace(/[,.!?]/g, " ").replace(/\s+/g, " ").trim())) return "done";
-  if (R.medical.test(said)) return "medical";
-  if (R.whichNow.test(said)) return "whichNow";
-  if (R.didTake.test(` ${said} `)) return "didTake";
-  if (R.changed.test(said)) return "changed";
-  if (R.nextVisit.test(said)) return "nextVisit";
-  if (R.tests.test(said)) return "tests";
-  if (R.list.test(said)) return "list";
-  if (findTablet(said, meds)) return "about";
+  if (R.done.test(said.replace(/[,.!?]/g, " ").replace(/\s+/g, " ").trim()) || saysDone(said)) return "done";
+  // Speech-to-text slips: "table" for tablet, "bills" for pills, "ഗുളിഗ" for ഗുളിക.
+  const q = en
+    ? said.replace(/\btables?\b/gi, "tablet").replace(/\btablet'?s\b/gi, "tablets").replace(/\bbills\b/gi, "pills")
+    : said.replace(/ഗുളിഗ|കുളിക/g, "ഗുളിക");
+  if (R.medical.test(q)) return "medical";
+  if (R.changed.test(q)) return "changed";
+  if (R.whichNow.test(q)) return "whichNow";
+  if (R.didTake.test(` ${q} `) || /\b(kazhicho|kazhichittundo|kazhichoo|marannoo?)\b/i.test(q)) return "didTake";
+  if (R.nextVisit.test(q)) return "nextVisit";
+  if (R.tests.test(q)) return "tests";
+  if (R.list.test(q)) return "list";
+  if (findTablet(q, meds)) return "about";
+  // "How do I take the white tablet?" with no visit told yet: still a question about a tablet.
+  if (/\b(tablet|pill|medicine|capsule)s?\b|ഗുളിക|മരുന്ന്/i.test(q) && /\b(how|when)\b|എങ്ങനെ|എപ്പോ|എത്ര|മുമ്പോ|ശേഷമോ/i.test(q)) return meds.length ? "help" : "about";
   // A symptom that isn't a warning sign: written down for the doctor.
-  if (readSymptoms(said).length > 0) return "medical";
+  if (readSymptoms(said).length > 0 || MANGLISH_MILD.test(said)) return "medical";
   return "help";
 }
 
@@ -161,11 +175,12 @@ export function answer(text: string, ctx: AskContext): Answer {
   if (intent === "urgent") return { intent, ...LINES.urgent, urgent: true, forDoctor: text.trim() };
   if (intent === "done") return { intent, ...LINES.bye, end: true };
   if (intent === "medical") {
-    const symptom = readSymptoms(text).length > 0 && !(isEnglishText(text) ? EN.medical : ML.medical).test(text);
+    const symptom = (readSymptoms(text).length > 0 || MANGLISH_MILD.test(text)) && !(isEnglishText(text) ? EN.medical : ML.medical).test(text);
     return { intent, ...(symptom ? LINES.noted : LINES.medical), forDoctor: text.trim() };
   }
   if (intent === "help" || intent === "empty" || intent === "repeat") return { intent, ...LINES.help };
   if (!has) return { intent, ...LINES.noRecord };
+  if (intent === "about" && !findTablet(text.replace(/ഗുളിഗ|കുളിക/g, "ഗുളിക").replace(/\btables?\b/gi, "tablet"), meds)) return { intent: "help", ...LINES.help };
 
   if (intent === "whichNow") {
     const { reminders } = buildSchedule(ctx.record);
@@ -271,7 +286,7 @@ export function answer(text: string, ctx: AskContext): Answer {
   }
 
   if (intent === "about") {
-    const m = findTablet(text, meds)!;
+    const m = findTablet(text.replace(/ഗുളിഗ|കുളിക/g, "ഗുളിക").replace(/\btables?\b/gi, "tablet"), meds)!;
     if (m.status === "stopped") {
       return { intent, ml: `${nameMl(m)} ഡോക്ടർ നിർത്തി എന്നാണ് നിങ്ങൾ പറഞ്ഞത്.`, en: `You told me the doctor stopped ${nameEn(m)}.` };
     }

@@ -18,13 +18,26 @@ export type FamilyIntent =
   | "warning" | "lastCall" | "medical" | "thanks" | "help";
 
 const R: Array<[FamilyIntent, RegExp]> = [
+  // Malayalam and Manglish, checked first: one clear word decides.
+  ["missed", /മിസ്സ്|മിസ്|മറന്നോ|മറന്നു|കഴിക്കാതെ|കഴിച്ചില്ലേ|\bmarann|\bmiss aakk/i],
+  ["changed", /മാറ്റിയ|മാറ്റം|മാറ്റി|നിർത്തിയ|പുതിയ ഗുളിക|\bmaatti/i],
+  ["lastCall", /അവസാനം|എപ്പോഴാ വിളിച്ച|എപ്പോൾ വിളിച്ച|\bavasanam/i],
+  ["questions", /ചോദിച്ചോ|ചോദിച്ചത്|ചോദിച്ചു|\bchodicho/i],
+  ["warning", /പ്രശ്നമുണ്ടോ|പ്രശ്നം|അപകട|\bprashnam/i],
+  ["nextVisit", /വിസിറ്റ്|ഡോക്ടറെ എന്ന്|ഡോക്ടറെ എപ്പോ|\bdoctore ennu/i],
+  ["tablets", /\bgulika kazhicho|\bmarunnu kazhicho|\btablet kazhicho/i],
+  ["howIs", /\bengane|\bsughamano|\bsukhamano/i],
+  ["message", /\bparanjo\b|\benthenkilum paranj/i],
+  ["nextVisit", /\bwhen (should|do|must) (we|i) (take|bring) (her|she) (to|for)\b/i],
+  ["changed", /\b((did|has) the doctor (change|changed|add|added|stop|stopped|remove|removed|increase|reduce|cut|drop)|new (tablets?|medicines?|pills?|meds)|changes? (in|to) (her|she|the)|what did the doctor (say|tell))\b/i],
   ["thanks", /^(thanks?|thank you|ok(ay)?|great|cool|got it|fine)[ .!]*$/i],
-  ["medical", /\b(should (she|i|we)|can (she|i|we) (give|take|stop|skip|increase|reduce)|is it (safe|ok|okay|serious|normal)|side ?-?effects?|what (is|does) (it|this|the \w+ (tablet|pill)) (for|do)|why (is|does) she|dose (too|right)|diagnos\w*|what('s| is) wrong|is she (dying|serious)|what (disease|illness))\b/i],
-  ["warning", /\b(warning|alert|emergency|urgent|108|anything (serious|worrying|bad)|red flag|danger)\b/i],
-  ["message", /\b(message|did she (say|tell|ask) (me|us|anything)|say anything (to|for) (me|us)|tell (me|us) anything|anything for (me|us)|what did (amma|mom|she) say)\b|സന്ദേശം|എന്തെങ്കിലും പറഞ്ഞോ/i],
-  ["questions", /\b(questions?|what did she ask|did she ask|asked (orma|anything))\b/i],
-  ["missed", /\b(missed|miss(ed)? (a |any )?(dose|tablet|medicine)s?|skipp?(ed)?|forgot|forgotten|not taken)\b/i],
-  ["tablets", /\b((did|has|have) (she|amma|mom|mother|dad|achan|achchan) (take|taken|took|had)|tablets? (today|taken)|taken (her|the) (tablets?|medicines?|pills?)|take (her|the) (tablets?|medicines?)|(is|was) (she|amma|mom|mother) taking .*\b(properly|regularly|on time|correctly)|taking (her|the) (tablets?|pills?|medicines?) (properly|regularly|on time|correctly))\b|ഗുളിക കഴിച്ചോ|മരുന്ന് കഴിച്ചോ/i],
+  ["medical", /\b(should (she|i|we)|can (she|i|we) (give|take|stop|skip|increase|reduce)|is it (safe|ok|okay|serious|normal)|side ?-?effects?|what (is|does) (it|this|the \w+ (tablet|pill)) (for|do)|why (is|does) she|dose (too|right)|diagnos\w*|what'?s wrong|what is wrong|is (her|the) (bp|sugar|pressure|blood pressure|cholesterol|\w+ level) (serious|normal|high|low|ok|okay|bad|dangerous)|is she (dying|serious)|what (disease|illness))\b/i],
+  ["warning", /\b(warnings?|alerts?|emergency|emergencies|urgent|108|anything (serious|worrying|bad)|red flags?|dangers?|danger signs?)\b/i],
+  ["message", /\b(ask|asked|want|wants|wanted) (me|us|you to tell (me|us)) to\b/i],
+  ["questions", /\b(questions?|what did she ask|did she ask|asked (orma|anything)|ask(ed)? anything)\b/i],
+  ["message", /\b(message|did she (say|tell) (me|us|anything)|say anything (to|for) (me|us)|tell (me|us) anything|anything for (me|us)|what did (amma|mom|she) say)\b|സന്ദേശം|എന്തെങ്കിലും പറഞ്ഞോ/i],
+  ["missed", /\b(missed|miss(ed)? (a |any )?(dose|tablet|medicine)s?|skipp?(ed)?|forgot|forget|forgotten|not taken|not (take|took|had)|didn't (take|have)|did not (take|have))\b/i],
+  ["tablets", /\b((did|has|have) (she|amma|mom|mother|dad|achan|achchan) (take|taken|took|had|have)|tablets? (today|taken)|taken (her|the) (tablets?|medicines?|pills?)|take (her|the) (tablets?|medicines?)|(is|was) (she|amma|mom|mother) taking .*\b(properly|regularly|on time|correctly)|taking (her|the) (tablets?|pills?|medicines?) (properly|regularly|on time|correctly))\b|ഗുളിക കഴിച്ചോ|മരുന്ന് കഴിച്ചോ/i],
   ["list", /\b((what|which) (tablets|medicines|pills|meds)|her (tablets|medicines|meds|pills)|how many (tablets|medicines)|list|prescription|what is she taking|what('s| is) she on)\b|ഏതൊക്കെ ഗുളിക/i],
   ["nextVisit", /\b(next (visit|appointment|checkup|check-up|review)|when .*(doctor|hospital|visit|appointment)|appointment|follow ?-?up|tests?|scan)\b|ഡോക്ടറെ എന്ന|അടുത്ത തവണ/i],
   ["changed", /\b(what (did|has) the doctor (change|changed|stop|add)|what changed|anything (new|changed)|any changes?|what('s| is) new)\b/i],
@@ -32,8 +45,22 @@ const R: Array<[FamilyIntent, RegExp]> = [
   ["howIs", /\b(how (is|was|'s) (she|amma|mom|mother|achan|achchan|dad|her|grandma|ammachi)|is (she|amma|mom) (ok|okay|fine|alright|all right|well|good|better|sick|unwell)|how('s| is) (her )?(health|day|today)|how (she|amma) (is|feels)|feeling|any (problem|issue|symptom|complaint)s?|update|status|news)\b|എങ്ങനെയുണ്ട്|സുഖമാണോ/i],
 ];
 
+/** Whatever the family calls her ("Mummy", "Achan", "grandma") is "she"; common typos fixed. */
+const FAMILY_NAMES = /\b(amma|ammachi|ammumma|amme|mummy|mumma|mommy|mom|mum|mother|mama|grandma|granny|grandmother|nani|dad|daddy|papa|father|achan|achchan|acchan|appa|appachan|appooppan|grandpa|grandfather|muthassi|muthashi|my mother|my mom)\b/gi;
+function normaliseFamily(q: string): string {
+  return q
+    .replace(/\b(my|our) (she)\b/gi, "she")
+    .replace(FAMILY_NAMES, "she")
+    .replace(/\b(my|our) she\b/gi, "she")
+    .replace(/\btablet'?s\b/gi, "tablets")
+    .replace(/\btabl?ts?\b/gi, "tablets")
+    .replace(/\bmedicin(e)?ss?\b/gi, (m) => (/ss$/i.test(m) ? "medicines" : m))
+    .replace(/\bpill'?s\b/gi, "pills")
+    .replace(/\s+/g, " ");
+}
+
 export function familyIntent(q: string): FamilyIntent {
-  const text = q.trim();
+  const text = normaliseFamily(q.trim());
   if (!text) return "help";
   for (const [intent, re] of R) if (re.test(text)) return intent;
   // Any other wording: go by the words that matter. Tablets win over "tell/say".
