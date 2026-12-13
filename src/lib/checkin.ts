@@ -11,7 +11,7 @@
  */
 
 import { isEnglishText } from "./englishInput";
-import { symptomLabels, SYMPTOM_EN } from "./malayalam";
+import { maxLevel, readingLevel, readReadings, readSeverity, readSymptoms, summarise, type Level, type Reading } from "./symptoms";
 import type { CallLog } from "./history";
 import type { VisitRecord } from "./types";
 
@@ -28,86 +28,20 @@ export type CheckIn = {
   fine: boolean;
   /** A warning sign: the family is told at once. */
   urgent: boolean;
+  /** now: family + 108 advice; today: family told; note: for the doctor. */
+  level?: Level | null;
+  /** Readings she said aloud: "sugar 250", "BP 160/100". */
+  readings?: Reading[];
+  /** One line for the doctor, from her words only. */
+  summary?: string;
 };
-
-/** English labels, in the same words the family dashboard uses. */
-const EN_LABELS: Array<[RegExp, string]> = [
-  [/\bchest (pain|tight|heavy|hurts?)|pain in (my |the )?chest\b/i, "chest pain"],
-  [/\b(breathless|breathlessness|short of breath|shortness of breath|can'?t breathe|couldn'?t breathe|cannot breathe|hard to breathe|difficulty (in )?breathing|trouble breathing|breathing (problems?|difficult(y|ies)|issues?|troubles?|trouble)|breathing was (hard|difficult)|gasping|wheezing)\b/i, "breathlessness"],
-  [/\b(left (arm|shoulder|jaw)( pain| ache|s? hurts?)?|pain in (my |the )?left (arm|shoulder|jaw))\b/i, "left arm pain"],
-  [/\b(faint|fainted|blacked out|passed out)\b/i, "fainting"],
-  [/\b(fell|fall|slipped)\b/i, "a fall"],
-  [/\b(dizzy|dizziness|giddy|giddiness|head (is )?spinning)\b/i, "dizziness"],
-  [/\b(headache|head ache|head pain|head hurts)\b/i, "headache"],
-  [/\b(vomit|vomiting|vomited|threw up|throwing up)\b/i, "vomiting"],
-  [/\b(nausea|nauseous|feel like vomiting)\b/i, "nausea"],
-  [/\b(fever|feverish|temperature)\b/i, "fever"],
-  [/\b(tired|tiring|tiredness|weak|weakness|no energy|exhausted|fatigue|fatigued|drowsy|sleepy)\b/i, "tiredness"],
-  [/\b(swelling|swollen)\b/i, "swelling"],
-  [/\b(rash|itching|itchy)\b/i, "rash or itching"],
-  [/\b(bleeding|blood)\b/i, "bleeding"],
-  [/\b(palpitations|heart (is )?racing|heart beating fast)\b/i, "palpitations"],
-  [/\b(cough|coughing)\b/i, "cough"],
-  [/\b(can'?t sleep|no sleep|not sleeping|sleepless|insomnia)\b/i, "poor sleep"],
-  [/\b(no appetite|not hungry|can'?t eat|not eating)\b/i, "poor appetite"],
-  [/\b(knee|back|leg|joint|stomach|body) (pain|ache|aches|hurts)\b/i, "pain"],
-  [/\b(pain|ache|aches|hurts|sore)\b/i, "pain"],
-];
-
-/** Malayalam stems for what she may report beyond the visit-call list. */
-const ML_LABELS: Array<[string, string]> = [
-  ["നെഞ്ചുവേദന", "chest pain"],
-  ["നെഞ്ച് വേദന", "chest pain"],
-  ["നെഞ്ചിൽ വേദന", "chest pain"],
-  ["ഉറക്കമില്ല", "poor sleep"],
-  ["ഉറങ്ങാൻ പറ്റുന്നില്ല", "poor sleep"],
-  ["വിശപ്പില്ല", "poor appetite"],
-  ["ചുമ", "cough"],
-  ["ഇടത് കൈ", "left arm pain"],
-  ["ഇടതു കൈ", "left arm pain"],
-  ["ഇടത്തെ കൈ", "left arm pain"],
-  ["ഇടത്തേ കൈ", "left arm pain"],
-  ["ശ്വാസം കിട്ടുന്നില്ല", "breathlessness"],
-  ["ശ്വാസം കിട്ടാൻ", "breathlessness"],
-];
-
-/** Warning signs: the family hears about these straight away, not at the next visit. */
-const URGENT = new Set(["left arm pain", "chest pain", "breathlessness", "fainting", "a fall", "bleeding", "loss of consciousness", "breathing difficulty", "fall"]);
 
 const FINE_EN = /\b(fine|good|great|ok|okay|alright|all right|well|better|no problem|nothing|no issues?|not bad)\b/i;
 const FINE_ML = /(സുഖം|സുഖമാണ്|കുഴപ്പമില്ല|കുഴപ്പം ഇല്ല|നല്ലത്|നന്നായി|പ്രശ്നമില്ല|ഒന്നുമില്ല|ഒന്നും ഇല്ല)/;
 
 /** Labels for what she said, in either language. */
 export function checkinSymptoms(text: string): string[] {
-  const out: string[] = [];
-  const add = (l: string) => {
-    if (!out.includes(l)) out.push(l);
-  };
-  if (isEnglishText(text)) {
-    // "No pain", "not dizzy": a "no" right before it means she doesn't have it.
-    const cleaned = text.replace(/\b(no|not|without|never|don'?t have|didn'?t have|haven'?t had)\s+(any\s+)?([a-z]+)/gi, " ");
-    let rest = cleaned;
-    for (const [re, label] of EN_LABELS) {
-      if (re.test(rest)) {
-        // "chest pain" shouldn't also be counted as plain "pain".
-        if (label === "pain" && out.some((l) => /pain|headache/.test(l))) continue;
-        add(label);
-        rest = rest.replace(re, " ");
-      }
-    }
-    // "I'm not feeling that great": checked before "not …" is stripped above.
-    if (/\b(not feeling (that |so |very |too )?(great|good|well)|unwell|feeling (sick|low|off)|not (so |too )?well)\b/i.test(text)) add("feeling unwell");
-    return out;
-  }
-  for (const [stem, label] of ML_LABELS) if (text.includes(stem)) add(label);
-  // "തലവേദന ഇല്ല" (no headache): drop anything she says she doesn't have.
-  const negatedMl = text.split(/[,.]/).filter((c) => /(ഇല്ല|ില്ല)\s*$/.test(c.trim()) && !/(ഉറക്കമില്ല|വിശപ്പില്ല|പറ്റുന്നില്ല)/.test(c));
-  const positive = negatedMl.reduce((t, c) => t.replace(c, " "), text);
-  for (const l of symptomLabels(positive)) {
-    if (l === "pain" && (out.includes("chest pain") || out.includes("left arm pain"))) continue;
-    add(l);
-  }
-  return out;
+  return readSymptoms(text).map((f) => f.label);
 }
 
 export function saysFine(text: string): boolean {
@@ -129,7 +63,7 @@ export function readSince(text: string): string | null {
 /** Compared with yesterday: "worse", "a bit better", "same", "കൂടുതലാണ്", "കുറവുണ്ട്". */
 export function readTrend(text: string): CheckIn["trend"] {
   if (isEnglishText(text)) {
-    if (/\b(worse|more|increased|increasing|bad(der)?|getting worse)\b/i.test(text) && !/\bnot worse\b/i.test(text)) return "worse";
+    if (/\b(worse|more than yesterday|increased|increasing|getting worse)\b/i.test(text) && !/\bnot worse\b/i.test(text)) return "worse";
     if (/\b(better|less|reduced|improving|improved|going down)\b/i.test(text)) return "better";
     if (/\b(same|no change|similar|like yesterday)\b/i.test(text)) return "same";
     return null;
@@ -140,20 +74,37 @@ export function readTrend(text: string): CheckIn["trend"] {
   return null;
 }
 
-export const isUrgent = (symptoms: string[]) => symptoms.some((s) => URGENT.has(s));
+export const isUrgent = (symptoms: string[]) => symptoms.some((s) => RULE_LEVEL(s) === "now");
+const RULE_LEVEL = (label: string): Level | null => readSymptoms(label).find((f) => f.label === label)?.level ?? null;
 
 /** A check-in from her answers, in order. */
 export function buildCheckIn(answers: string[]): CheckIn {
   const said = answers.map((a) => a.trim()).filter(Boolean);
-  const symptoms = [...new Set(said.flatMap(checkinSymptoms))];
+  const found = said.flatMap((a) => readSymptoms(a));
+  const symptoms = [...new Set(found.map((f) => f.label))];
+  const readings = said.flatMap(readReadings);
   const since = said.map(readSince).find(Boolean) ?? null;
   const trend = said.map(readTrend).filter(Boolean).pop() ?? null;
-  return { said, symptoms, since, trend, fine: symptoms.length === 0 && said.some(saysFine), urgent: isUrgent(symptoms) };
+  // Severe "note" symptoms (a very bad headache) go to "today"; readings carry their own level.
+  const severe = said.some((a) => readSeverity(a) === "severe");
+  const base = maxLevel([...found.map((f) => f.level), ...readings.map(readingLevel)]);
+  const level = base === "note" && severe ? "today" : base;
+  return {
+    said,
+    symptoms,
+    since,
+    trend,
+    fine: symptoms.length === 0 && readings.length === 0 && said.some(saysFine),
+    urgent: level === "now",
+    level,
+    readings,
+    summary: summarise(said, trend, since),
+  };
 }
 
 // --- The note for the doctor -------------------------------------------------
 
-export type NoteDay = { day: string; at: number; symptoms: string[]; said: string[]; urgent: boolean; doses: { taken: number; missed: number } };
+export type NoteDay = { day: string; at: number; symptoms: string[]; said: string[]; summary: string[]; urgent: boolean; doses: { taken: number; missed: number } };
 export type DoctorNote = {
   since: number | null;
   days: NoteDay[];
@@ -181,7 +132,7 @@ export function doctorNote(calls: CallLog[]): DoctorNote {
   const byDay = new Map<string, NoteDay>();
   const dayOf = (ms: number) => {
     const k = dayKey(ms);
-    if (!byDay.has(k)) byDay.set(k, { day: dayLabel(ms), at: ms, symptoms: [], said: [], urgent: false, doses: { taken: 0, missed: 0 } });
+    if (!byDay.has(k)) byDay.set(k, { day: dayLabel(ms), at: ms, symptoms: [], said: [], summary: [], urgent: false, doses: { taken: 0, missed: 0 } });
     return byDay.get(k)!;
   };
   let missedDoses = 0;
@@ -192,6 +143,7 @@ export function doctorNote(calls: CallLog[]): DoctorNote {
       for (const s of c.checkin.symptoms) if (!d.symptoms.includes(s)) d.symptoms.push(s);
       d.said.push(...c.checkin.said.filter((s) => !saysFine(s) || checkinSymptoms(s).length > 0));
       d.urgent ||= c.checkin.urgent;
+      if (c.checkin.summary) d.summary.push(c.checkin.summary);
     }
     if (c.kind === "visit" && (c.record.mentions ?? []).length > 0) {
       const d = dayOf(c.startedAt);
@@ -276,4 +228,3 @@ export function sampleWeek(now: number, record: VisitRecord): CallLog[] {
   ];
 }
 
-void SYMPTOM_EN;

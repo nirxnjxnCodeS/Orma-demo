@@ -293,9 +293,10 @@ export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise
     await ask(STRINGS.checkin.trend, "checkin-trend");
   }
   const checkin = buildCheckIn(answers);
-  if (checkin.urgent) await io.say(STRINGS.checkin.urgent);
-  else if (checkin.symptoms.length > 0) await io.say(STRINGS.checkin.noted);
-  await io.say(checkin.symptoms.length === 0 ? STRINGS.checkin.glad : STRINGS.checkin.close);
+  if (checkin.level === "now") await io.say(STRINGS.checkin.urgent);
+  else if (checkin.level === "today") await io.say(STRINGS.checkin.today);
+  else if (checkin.symptoms.length > 0 || (checkin.readings ?? []).length > 0) await io.say(STRINGS.checkin.noted);
+  await io.say(checkin.symptoms.length === 0 && (checkin.readings ?? []).length === 0 ? STRINGS.checkin.glad : STRINGS.checkin.close);
   hooks.onPhase?.("SUMMARY");
   return checkin;
 }

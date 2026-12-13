@@ -552,7 +552,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         notified = out.notified;
       } else if (nextKind === "checkin") {
         checkin = await runCheckinFlow(io, { onPhase: setPhase });
-        notified = checkin.urgent;
+        notified = checkin.level === "now" || checkin.level === "today";
         if (notified) setFamilyNotified(true);
       } else finalRecord = await runPreVisitCall(io, record);
 
