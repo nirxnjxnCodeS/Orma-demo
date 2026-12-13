@@ -7,7 +7,7 @@
  * Deterministic and tested, like her side.
  */
 
-import type { CallLog, Patient } from "./history";
+import { messageOf, type CallLog, type Patient } from "./history";
 import { doctorNote } from "./checkin";
 import { isEnglishText, referTo } from "./englishInput";
 import { glossInline } from "./english";
@@ -123,8 +123,8 @@ export function familyAnswer(question: string, calls: CallLog[], patient: Patien
   }
 
   if (intent === "message") {
-    const w = newest.find((c) => c.checkin?.familyMessage || c.ask?.familyMessage);
-    const msg = w?.checkin?.familyMessage ?? w?.ask?.familyMessage;
+    const w = newest.find((c) => messageOf(c));
+    const msg = w ? messageOf(w) : null;
     return say(msg && w ? `On ${day(w.startedAt)} at ${time(w.startedAt)}, ${who} said: "${en(msg)}".` : `${who} hasn't left you a message.`);
   }
 

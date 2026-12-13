@@ -11,7 +11,7 @@
 
 import { STRINGS } from "@/strings";
 import { isFiller, isRepeatRequest } from "./malayalam";
-import { applyAnswer, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, extraAfterNothing, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
@@ -193,9 +193,15 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?:
   for (let round = 0; round < 2 && !gaveUpOnSilence; round += 1) {
     await io.say(STRINGS.confirm.anythingElse);
     const more = await io.listen("anythingElse", round);
-    if (saysNothingMore(more)) break;
+    if (saysNothingMore(more)) {
+      // "Nothing else, but eat less sugar": the advice is kept as a note.
+      const extra = extraAfterNothing(more);
+      if (extra) draft = { ...draft, notes: [...(draft.notes ?? []), extra] };
+      show(draft);
+      break;
+    }
     if (!more.trim()) {
-      await io.say(STRINGS.confirm.didntCatch);
+      await io.say({ ...STRINGS.confirm.didntCatch, slow: true });
       continue;
     }
     if (merge(more)) await confirmAll();
@@ -203,6 +209,14 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?:
 
   // Read back what was written down, in her words, before closing.
   for (const line of recapLines(draft)) await io.say(line);
+  // Her voice message to the family, word for word (not if she had gone quiet).
+  if (!gaveUpOnSilence) {
+    const message = await askForFamilyMessage(io);
+    if (message) {
+      draft = { ...draft, familyMessage: message.text, mentions: message.urgent ? [...(draft.mentions ?? []), message.text] : draft.mentions };
+      show(draft);
+    }
+  }
   await io.say(STRINGS.confirm.closing);
   if (draft.medicines.some((m) => m.status !== "stopped")) await io.say(STRINGS.confirm.reminderPromise);
   await io.say(STRINGS.confirm.goodbye);
@@ -271,7 +285,7 @@ export async function runDoseFlow(
  * "Anything you'd like me to tell your family?" Her answer, word for word, or
  * null. One repeat if she asks; silence or a "no" is no message.
  */
-async function askForFamilyMessage(io: CallIO): Promise<{ text: string; urgent: boolean } | null> {
+export async function askForFamilyMessage(io: CallIO): Promise<{ text: string; urgent: boolean } | null> {
   await io.say(FAMILY_LINES.ask);
   let heard = await io.listen("family-message", 0);
   let read = readFamilyMessage(heard);

@@ -5,6 +5,7 @@ import {
   clearCalls,
   loadCalls,
   loadPatient,
+  messageOf,
   onHistoryChange,
   savePatient,
   DEFAULT_PATIENT,
@@ -87,8 +88,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const previousVisit = visits[1] ?? null;
   const lastCheckin = newestFirst.find((c) => c.kind === "checkin" && c.checkin) ?? null;
   const urgentCheckin = lastCheckin?.checkin?.urgent && !lastCheckin.sample ? lastCheckin : null;
-  const withMessage = newestFirst.find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage)) ?? null;
-  const familyMessage = withMessage ? withMessage.checkin?.familyMessage ?? withMessage.ask?.familyMessage ?? null : null;
+  const withMessage = newestFirst.find((c) => messageOf(c)) ?? null;
+  const familyMessage = withMessage ? messageOf(withMessage) : null;
   const todayCheckin = !urgentCheckin && lastCheckin?.checkin?.level === "today" && !lastCheckin.sample ? lastCheckin : null;
 
   const shown = newestFirst.filter((c) =>
@@ -140,8 +141,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
           </button>
           {/* Check-ins can come before any visit call: show them anyway. */}
           {(() => {
-            const w = [...calls].reverse().find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage));
-            const t = w ? w.checkin?.familyMessage ?? w.ask?.familyMessage : null;
+            const w = [...calls].reverse().find((c) => messageOf(c));
+            const t = w ? messageOf(w) : null;
             return t && w ? <MessageFromHer who={patient.callsThem} text={t} at={w.startedAt} /> : null;
           })()}
           <HowSheIs calls={calls} who={patient.callsThem} record={emptyRecordForSample} />
@@ -952,6 +953,7 @@ function Summary({ log }: { log: CallLog }) {
     return (
       <>
         {meds.length} medicines noted ({parts.join(", ")}). {confirmed} of {meds.length} confirmed.
+        {log.record.familyMessage && <> Message for you: “<En text={log.record.familyMessage} />”.</>}
         {next && (
           <>
             {" "}Next visit: <En text={next} />.

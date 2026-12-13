@@ -212,6 +212,34 @@ for (const q of ["How is Amma today?", "Did she take her tablets?", "What tablet
   ok(`family answers have no 'undefined', 'null' or dashes: "${q}"`, !/undefined|null|[—–]/.test(a), a);
 }
 
+// ═══ 4. Live call, 13 Dec (counts before names, "ഒരിക്കൽ", night in the food answer, advice after "nothing else") ═══
+{
+  const script = (q: string): string => {
+    if (/ഡോക്ടർ പറഞ്ഞത് പറയൂ/.test(q)) return "ഡോക്ടർ പറഞ്ഞു രണ്ടു നേരം വെള്ള ഗുളിക എടുക്കാനും മൂന്നു നേരം മഞ്ഞ ഗുളിക എടുക്കാനും";
+    if (/വെള്ള.*ഭക്ഷണ/.test(q)) return "വെള്ള ഗുളിക ഭക്ഷണത്തിന് മുന്നേയാണ് കഴിക്കേണ്ടത്, പക്ഷേ വെള്ള ഗുളിക ഒരിക്കലേ കഴിക്കാൻ പറഞ്ഞിട്ടുള്ളൂ, രണ്ടു തവണയല്ല.";
+    if (/മഞ്ഞ.*ഭക്ഷണ/.test(q)) return "ഭക്ഷണത്തിന് മുന്നേ രാത്രി.";
+    if (/മഞ്ഞ.*(നേരം|ഗുളികയാണോ)/.test(q)) return "മഞ്ഞ ഗുളിക ഒരിക്കൽ കഴിച്ചാൽ മതി.";
+    if (/വെള്ള.*(നേരം|ഗുളികയാണോ)/.test(q)) return "വെള്ള ഗുളിക രണ്ടെണ്ണം എടുക്കാൻ പറഞ്ഞു.";
+    if (/അടുത്ത തവണ/.test(q)) return "അടുത്ത തവണ അടുത്ത ആഴ്ച.";
+    if (/വേറെ എന്തെങ്കിലും/.test(q)) return "വേറെ ഒന്നും പറഞ്ഞില്ല, ഷുഗർ കുറഞ്ഞ ഫുഡ് കഴിക്കാൻ പറഞ്ഞു.";
+    if (/വീട്ടിൽ ആരോടെങ്കിലും/.test(q)) return "മോളോട് വൈകിട്ട് വിളിക്കാൻ പറയണം";
+    return "";
+  };
+  let last = "";
+  const said: string[] = [];
+  const v: any = { mode: "demo", amplitude: () => 0, stop() {}, say: async (l: any) => { last = l.ml ?? l.en; said.push(last); }, listen: async () => script(last) };
+  const r = await runVisitFlow(v, {});
+  const w = r.medicines.find((m) => m.spokenName === "വെള്ള ഗുളിക");
+  const y = r.medicines.find((m) => m.spokenName === "മഞ്ഞ ഗുളിക");
+  ok("live 13 Dec: two rows, no 'three tablets or three times?' about the wrong tablet", r.medicines.length === 2 && !said.some((x) => /^മൂന്നു ഗുളികയാണോ/.test(x)), said.join(" | "));
+  ok("live 13 Dec: white corrected to once ('ഒരിക്കലേ … രണ്ടു തവണയല്ല'), before food", w?.frequency === "ഒരിക്കലേ" && w?.foodKind === "before", JSON.stringify(w));
+  ok("live 13 Dec: yellow once at night, before food (reminder at night)", y?.frequency === "ഒരിക്കൽ രാത്രി" && y?.foodKind === "before", JSON.stringify(y));
+  ok("live 13 Dec: next visit 'അടുത്ത ആഴ്ച' (not 'തവണ')", /അടുത്ത ആഴ്ച/.test(r.nextVisitRaw ?? ""), String(r.nextVisitRaw));
+  ok("live 13 Dec: 'eat less sugar' kept as a note", (r.notes ?? []).some((n) => /ഷുഗർ കുറഞ്ഞ ഫുഡ്/.test(n)), JSON.stringify(r.notes));
+  ok("live 13 Dec: 'ഒരിക്കൽ കഴിച്ചാൽ മതി' understood, not kept as a stray note", !(r.notes ?? []).some((n) => /ഒരിക്കൽ കഴിച്ചാൽ/.test(n)), JSON.stringify(r.notes));
+  ok("live 13 Dec: visit call asks for a family message and keeps it", r.familyMessage === "മോളോട് വൈകിട്ട് വിളിക്കാൻ പറയണം", String(r.familyMessage));
+}
+
 void nextQuestion;
 console.log(bad ? `${bad} FAILED` : "All voice checks pass.");
 if (bad) process.exit(1);

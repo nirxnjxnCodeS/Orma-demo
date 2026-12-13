@@ -27,7 +27,7 @@ import {
   normalizeMl,
 } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
-import { FRACTIONS, saysNoChange, saysReduced, TIME_OF_DAY, isFiller, isNegatedTimes, mentionsSymptom, whenKind } from "./malayalam";
+import { FRACTIONS, saysNoChange, saysReduced, TIME_OF_DAY, isFiller, isNegatedTimes, isOnceWord, mentionsSymptom, whenKind } from "./malayalam";
 import { extract, stopIsNegated } from "./extract";
 import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNumber, referTo } from "./englishInput";
 
@@ -87,6 +87,18 @@ export function saysNothingMore(answer: string): boolean {
   return NOTHING_MORE.some((w) => text.includes(w));
 }
 
+/**
+ * "വേറെ ഒന്നും പറഞ്ഞില്ല, ഷുഗർ കുറഞ്ഞ ഫുഡ് കഴിക്കാൻ പറഞ്ഞു": nothing more about
+ * tablets, but advice worth keeping. Returns the part after "nothing more",
+ * or null when there's nothing else.
+ */
+export function extraAfterNothing(answer: string): string | null {
+  const clauses = answer.split(/[,.;!?]|\sപക്ഷേ\s|\sbut\s/i).map((c) => c.trim()).filter(Boolean);
+  const rest = clauses.filter((c) => !saysNothingMore(c) && !isFiller(c));
+  const text = rest.join(", ").trim();
+  return text.length >= 6 ? text : null;
+}
+
 /** Reads a before/after-food answer. Both or neither → unclear. */
 export function readFood(answer: string): "before" | "after" | null {
   const text = normalizeMl(answer.trim());
@@ -126,8 +138,9 @@ export function questionFor(medicine: Medicine): Question {
     return {
       kind: "medicine",
       medicineId: medicine.id,
-      ml: fill(STRINGS.confirm.countOrFrequency.ml, { dose: medicine.dose }),
-      en: fill(STRINGS.confirm.countOrFrequency.en, { dose: medicine.dose }),
+      // Named first: with two tablets she has to know which one Orma means.
+      ml: `${medicine.label ?? medicine.spokenName}, ${fill(STRINGS.confirm.countOrFrequency.ml, { dose: medicine.dose })}`,
+      en: `${name.replace(/^the /, "The ")}: ${fill(STRINGS.confirm.countOrFrequency.en, { dose: medicine.dose })}`,
     };
   }
 
@@ -257,8 +270,16 @@ export function readAnswer(answer: string): Reading {
   // "പഴയതുപോലെ" (same as before), "തുടരണം" (continue): still taking it.
   if (["പഴയതുപോലെ", "പഴയപോലെ", "തുടര"].some((s) => lower.includes(s))) return { kind: "continued", value: null };
 
+  // "ഒരിക്കൽ കഴിച്ചാൽ മതി", "ഒരിക്കലേ കഴിക്കാൻ പറഞ്ഞിട്ടുള്ളൂ, രണ്ടു തവണയല്ല": once.
+  // Unless a counted "times" also comes with a correction after it.
+  const onceAt = tokens.findIndex((t) => isOnceWord(t));
+  if (onceAt !== -1) {
+    const laterCount = tokens.slice(onceAt + 1).some((t, i, arr) => (t.includes(TIMES_MARKER) || t.startsWith("തവണ")) && !isNegatedTimes(t) && i > 0 && Object.keys(NUMBER_WORDS).some((n) => arr[i - 1].startsWith(n)));
+    if (!laterCount) return { kind: "frequency", value: tokens[onceAt].replace(/[.,!?]+$/, "") };
+  }
+
   // Frequency: a number carrying, or followed by, the "times" marker.
-  const isTimes = (t: string) => (t.includes(TIMES_MARKER) || t.startsWith("നേരമ") || t.startsWith("പ്രാവശ്യ")) && !isNegatedTimes(t);
+  const isTimes = (t: string) => (t.includes(TIMES_MARKER) || t.startsWith("നേരമ") || t.startsWith("പ്രാവശ്യ") || t.startsWith("തവണ") || /^(ഒന്ന്|ഒരു|രണ്ടു|രണ്ട്|മൂന്നു|മൂന്ന്|നാല്)തവണ/.test(t)) && !isNegatedTimes(t);
   const startsNumber = (t: string | undefined) => t !== undefined && Object.keys(NUMBER_WORDS).some((n) => t.startsWith(n));
   // The counted one: "ചുവന്ന നേരം ഗുളിക ഒരു നേരം" → "ഒരു നേരം", not the stray "നേരം".
   // With a correction ("രണ്ടു നേരം, അല്ല അല്ല മൂന്നു നേരം") the last one counts.
@@ -269,7 +290,8 @@ export function readAnswer(answer: string): Reading {
   const negatedToo = tokens.some((t) => isNegatedTimes(t) && (t.startsWith("നേരമ") || t.includes(TIMES_MARKER)));
   if (values.size > 1 && !corrected && !negatedToo) return { kind: "unclear", value: null };
   const countedTimes = countedAll.length ? (corrected ? countedAll[countedAll.length - 1] : countedAll[0]) : -1;
-  const timesIndex = countedTimes !== -1 ? countedTimes : tokens.findIndex(isTimes);
+  // A bare "തവണ" is "time" as in "അടുത്ത തവണ" (next time), not a count.
+  const timesIndex = countedTimes !== -1 ? countedTimes : tokens.findIndex((t) => isTimes(t) && !t.startsWith("തവണ"));
   if (timesIndex !== -1) {
     const token = tokens[timesIndex];
     const compound = Object.keys(NUMBER_WORDS).some((n) => token.startsWith(n));
@@ -382,10 +404,19 @@ export function applyAnswer(
     // "ഒരു നേരമാ കഴിക്കേണ്ടത്, രണ്ടു നേരമല്ല" said while Orma asks about food:
     // she is correcting how often. Keep the correction.
     const often = readAnswer(answer);
-    const fix = often.kind === "frequency" && often.value && /നേരം|നേരമ|പ്രാവശ്യ|times|twice|once/.test(often.value) ? often.value : null;
+    const fix = often.kind === "frequency" && often.value && /നേരം|നേരമ|പ്രാവശ്യ|തവണ|ഒരിക്കൽ|ഒരിക്കലേ|times|twice|once/.test(often.value) ? often.value : null;
+    // "ഭക്ഷണത്തിന് മുന്നേ രാത്രി" (before food, at night): the time of day is
+    // kept too, so the reminder rings at night, not in the morning.
+    const tod = answer
+      .replace(/[.,!?]/g, " ")
+      .split(/\s+/)
+      .filter((t) => TIME_OF_DAY.some((w) => t.startsWith(w)));
     const medicines = record.medicines.map((m) => {
       if (m.id !== question.medicineId) return m;
       if (fix && fix !== m.frequency) m = { ...m, frequency: fix };
+      if (tod.length && !TIME_OF_DAY.some((w) => (m.frequency ?? "").includes(w))) {
+        m = { ...m, frequency: [m.frequency, ...tod].filter(Boolean).join(" ") };
+      }
       if (!kind) return { ...m, foodReasks: (m.foodReasks ?? 0) + 1 };
       // Her words, verbatim; the kind is only for the English label.
       return { ...m, food: answer.trim(), foodKind: kind, foodConfirmation: "confirmed" as const };

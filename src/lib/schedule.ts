@@ -17,7 +17,7 @@
  * These are default reminder times, not medical advice.
  */
 
-import { NUMBER_WORDS, normalizeMl } from "./malayalam";
+import { ONCE_WORDS, NUMBER_WORDS, normalizeMl } from "./malayalam";
 import type { Medicine, VisitRecord } from "./types";
 
 export type Slot = "morning" | "afternoon" | "night";
@@ -73,6 +73,8 @@ function timesPerDay(frequency: string | null | undefined): number | null {
   const english = EN_TIMES.find(([re]) => re.test(frequency.toLowerCase()));
   if (english) return english[1];
   const text = normalizeMl(frequency);
+  // "ഒരിക്കൽ", "ഒരിക്കലേ" (once).
+  if (ONCE_WORDS.some((w) => text.includes(w))) return 1;
   const word = Object.keys(NUMBER_WORDS)
     .sort((a, b) => b.length - a.length)
     .find((n) => text.includes(n));
