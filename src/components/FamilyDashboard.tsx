@@ -38,6 +38,7 @@ const KIND: Record<CallLog["kind"], { title: string; tag: string }> = {
   dose: { title: "Dose reminder", tag: "Reminder" },
   previsit: { title: "Day-before-visit call", tag: "Reminder" },
   checkin: { title: "Daily check-in", tag: "Check-in" },
+  ask: { title: "She asked Orma", tag: "Question" },
 };
 
 const SLOTS: Slot[] = ["morning", "afternoon", "night"];
@@ -478,6 +479,19 @@ function HowSheIs({ calls, who, record }: { calls: CallLog[]; who: string; recor
         </ul>
       )}
 
+      {note.questions.length > 0 && (
+        <div className="mt-5 rounded-2xl border border-rule p-5">
+          <p className="font-semibold text-ink">Questions she asked Orma, for her doctor</p>
+          <ul className="mt-2 space-y-1">
+            {note.questions.map((q, i) => (
+              <li key={i} className="text-[0.98rem] text-ink-2">
+                {q.day}: “<En text={q.text} />”
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <ul className="mt-5">
         {checkins.slice(0, 7).map((c) => (
           <li key={c.id} className="grid gap-x-6 gap-y-1 border-t border-rule py-4 sm:grid-cols-[9rem_1fr]">
@@ -816,6 +830,17 @@ function Summary({ log }: { log: CallLog }) {
     ) : (
       <>
         Reminded about <En text={m.spokenName} /> — said “later” twice. Marked missed, family notified.
+      </>
+    );
+  }
+  if (log.kind === "ask" && log.ask) {
+    const a = log.ask;
+    if (a.questions.length === 0) return <>She called, but didn&apos;t ask anything Orma could answer.</>;
+    return (
+      <>
+        Asked {a.questions.length} question{a.questions.length === 1 ? "" : "s"}: {a.questions.map((q) => `“${q}”`).join(", ")}.
+        {a.forDoctor.length > 0 && ` ${a.forDoctor.length} saved for her doctor.`}
+        {a.urgent && " Family notified."}
       </>
     );
   }

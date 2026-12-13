@@ -16,7 +16,8 @@
     "test:english": "tsx scripts/test-english.mts",
     "test:checkin": "tsx scripts/test-checkin.mts",
     "test:symptoms": "tsx scripts/test-symptoms.mts",
-    "test:english-phrases": "tsx scripts/test-english-phrases.ts"
+    "test:english-phrases": "tsx scripts/test-english-phrases.ts",
+    "test:ask": "tsx scripts/test-ask.mts"
   },
   "dependencies": {
     "next": "^16.4.6",

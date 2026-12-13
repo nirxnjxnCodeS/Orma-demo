@@ -9,7 +9,7 @@ import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, t
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
-import { runCheckinFlow } from "./flows";
+import { runAskFlow, runCheckinFlow } from "./flows";
 import type { CheckIn } from "./checkin";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
@@ -56,6 +56,8 @@ const EN_HINTS: Record<string, string> = {
   "checkin-more": "No, nothing",
   "checkin-since": "Since yesterday",
   "checkin-trend": "A bit worse",
+  "ask-open": "Which tablet should I take now?",
+  "ask-more": "Can I take it with tea? / No, that's all",
   food: "After food",
   nextVisit: "Next month",
   anythingElse: "No, that's all",
@@ -68,6 +70,9 @@ const DEMO_CHECKIN: Record<string, string> = {
   "checkin-since": "ഇന്നലെ മുതൽ",
   "checkin-trend": "കുറച്ച് കൂടുതലാണ്",
 };
+/** The scripted "Ask Orma" call: which tablet now, a question for the doctor, then done. */
+const DEMO_ASK = ["ഇപ്പോൾ ഏത് ഗുളിക കഴിക്കണം?", "വെള്ള ഗുളിക ചായയുടെ കൂടെ കഴിക്കാമോ?", "ഇല്ല"];
+let demoAskTurn = 0;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
@@ -150,6 +155,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         return createBrowserIO(onSubtitle, onHeard, (key): Spoken | null => {
           if (key === "utterance") return followUp ? STRINGS.demo.seedTranscriptFollowUp : STRINGS.demo.seedTranscript;
           if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ? { ml: DEMO_CHECKIN[key], en: EN_HINTS[key] } : null;
+          if (key.startsWith("ask")) return { ml: key === "ask-open" ? DEMO_ASK[0] : `${DEMO_ASK[1]} / ${DEMO_ASK[2]}`, en: EN_HINTS[key] };
           if (key.startsWith("dose")) {
             const { taken, later } = STRINGS.doseCall;
             return { ml: `${taken.ml} / ${later.ml}`, en: `${taken.en} / ${later.en}` };
@@ -169,6 +175,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           return DEMO_DOSE_ANSWERS[Math.min(attempt, DEMO_DOSE_ANSWERS.length - 1)];
         }
         if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ?? "";
+        if (key.startsWith("ask")) {
+          if (key === "ask-open") demoAskTurn = 0;
+          return DEMO_ASK[Math.min(demoAskTurn++, DEMO_ASK.length - 1)];
+        }
         void current;
         return demoAnswer(key, attempt, followUp ? DEMO_ANSWERS_FOLLOW_UP : DEMO_ANSWERS);
       }, hooks);
@@ -505,7 +515,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         setSheetOpen(false);
         setFamilyNotified(false);
       }
-      if (nextKind === "checkin") setFamilyNotified(false);
+      if (nextKind === "checkin" || nextKind === "ask") setFamilyNotified(false);
 
       // Live only when the server says a key is present. Otherwise demo, which
       // is the whole point: the prototype must run with nothing configured.
@@ -539,6 +549,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       let finalRecord: VisitRecord = record;
       let notified = false;
       let checkin: CheckIn | undefined;
+      let ask: { questions: string[]; forDoctor: string[]; urgent: boolean } | undefined;
       if (nextKind === "visit") {
         const lastVisit = [...loadCalls()].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0);
         finalRecord = await runVisit(io, lastVisit?.record ?? null);
@@ -550,6 +561,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const out = await runDoseCall(io, record);
         finalRecord = out.record;
         notified = out.notified;
+      } else if (nextKind === "ask") {
+        // Her latest record and the reminder log: all Orma answers from.
+        const all = loadCalls();
+        const lastVisit = [...all].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0);
+        const doses = all
+          .filter((c) => c.kind === "dose")
+          .flatMap((c) => c.record.medicines.filter((m) => m.doseOutcome).map((m) => ({ at: c.startedAt, name: m.label ?? m.spokenName, outcome: m.doseOutcome as "taken" | "missed" })));
+        ask = await runAskFlow(io, { record: lastVisit?.record ?? record, doses, now: new Date() }, { onPhase: setPhase });
+        notified = ask.urgent;
+        if (notified) setFamilyNotified(true);
       } else if (nextKind === "checkin") {
         checkin = await runCheckinFlow(io, { onPhase: setPhase });
         notified = checkin.level === "now" || checkin.level === "today";
@@ -569,6 +590,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           mode: callMode,
           endedEarly: endedEarlyRef.current,
           checkin,
+          ask,
         });
       }
     },
@@ -610,7 +632,16 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const res = await fetch("/api/phone/call", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ kind: nextKind, record, to, lang }),
+          body: JSON.stringify({
+            kind: nextKind,
+            record,
+            to,
+            lang,
+            // "Ask Orma" on the phone answers "did I take it?" from this log.
+            doses: loadCalls()
+              .filter((c) => c.kind === "dose")
+              .flatMap((c) => c.record.medicines.filter((m) => m.doseOutcome).map((m) => ({ at: c.startedAt, name: m.label ?? m.spokenName, outcome: m.doseOutcome }))),
+          }),
         });
         placed = await res.json();
       } catch {

@@ -113,6 +113,8 @@ export type DoctorNote = {
   missedDoses: number;
   takenDoses: number;
   changedAtLastVisit: string[];
+  /** Questions she asked Orma that are for her doctor, in her words. */
+  questions: Array<{ day: string; text: string }>;
 };
 
 const dayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -189,7 +191,10 @@ export function doctorNote(calls: CallLog[]): DoctorNote {
     .filter((m) => m.status === "new" || m.status === "changed" || m.status === "stopped")
     .map((m) => `${m.spokenName} (${m.status})`);
 
-  return { since, days, patterns, missedDoses, takenDoses, changedAtLastVisit };
+  const questions = after
+    .filter((c) => c.kind === "ask" && c.ask)
+    .flatMap((c) => c.ask!.forDoctor.map((text) => ({ day: dayLabel(c.startedAt), text })));
+  return { since, days, patterns, missedDoses, takenDoses, changedAtLastVisit, questions };
 }
 
 /**

@@ -49,7 +49,7 @@ const PAUSE_MS = Number(process.env.PHONE_PAUSE_MS || 2500);
  * speaker stops to remember the next tablet mid-list, and that isn't the end.
  */
 const LONG_PAUSE_MS = Number(process.env.PHONE_LONG_PAUSE_MS || 3500);
-const OPEN_QUESTIONS = ["checkin-open", "checkin-more", "checkin-since", "checkin-trend", "utterance", "anythingElse", "whichTablets"];
+const OPEN_QUESTIONS = ["ask-open", "ask-more", "checkin-open", "checkin-more", "checkin-since", "checkin-trend", "utterance", "anythingElse", "whichTablets"];
 const NO_SPEECH_MS = 9000;
 const MAX_TURN_MS = 25000;
 /** Packets louder than this are never treated as background noise. */
