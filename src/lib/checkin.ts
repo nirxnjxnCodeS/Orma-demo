@@ -34,6 +34,8 @@ export type CheckIn = {
   readings?: Reading[];
   /** One line for the doctor, from her words only. */
   summary?: string;
+  /** What she asked Orma to tell her family, word for word. */
+  familyMessage?: string;
 };
 
 const FINE_EN = /\b(fine|good|great|ok|okay|alright|all right|well|better|no problem|nothing|no issues?|not bad)\b/i;

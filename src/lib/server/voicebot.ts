@@ -30,13 +30,13 @@ export type MediaSocket = {
 
 export type Speech = {
   /** Text → WAV (any rate; converted to 8 kHz). */
-  speak(text: string, lang?: "ml" | "en"): Promise<Buffer | null>;
+  speak(text: string, lang?: "ml" | "en", slow?: boolean): Promise<Buffer | null>;
   /** 16 kHz mono 16-bit WAV of her turn → her words. */
   hear(wav16k: Buffer, lang?: "ml" | "en"): Promise<string>;
 };
 
 const defaultSpeech: Speech = {
-  speak: (text, lang) => speakForPhone(text, lang),
+  speak: (text, lang, slow) => speakForPhone(text, lang, slow),
   hear: (wav, lang) => transcribe(new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "turn.wav", lang),
 };
 
@@ -141,11 +141,11 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
   } | null = null;
 
   /** Fixed lines ("One moment", "Take care") are made once and reused. */
-  const voiceFor = (text: string, lang: "ml" | "en"): Promise<Buffer | null> => {
-    const key = `${lang}:${text}`;
+  const voiceFor = (text: string, lang: "ml" | "en", slow = false): Promise<Buffer | null> => {
+    const key = `${lang}:${slow ? "slow:" : ""}${text}`;
     const hit = voiceCache.get(key);
     if (hit) return hit;
-    const made = speech.speak(text, lang).catch(() => null);
+    const made = speech.speak(text, lang, slow).catch(() => null);
     if (FIXED_LINES.has(text)) {
       voiceCache.set(key, made);
       // A failed one isn't kept, so the next call tries again.
@@ -239,7 +239,7 @@ export function handleExotelStream(ws: MediaSocket, speech: Speech = defaultSpee
       await s.waitUntilBlocked(15000);
       // Make every line's audio at once, then play them in order: the next
       // line is ready while the current one is still playing, so no gaps.
-      const audio = s.drain().map((line) => voiceFor(line.ml ?? line.en, s.lang));
+      const audio = s.drain().map((line) => voiceFor(line.ml ?? line.en, s.lang, Boolean(line.slow)));
       for (const a of audio) {
         if (closed) return;
         await play(a);

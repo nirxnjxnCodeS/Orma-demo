@@ -22,6 +22,7 @@ import { compareVisits, type Change } from "@/lib/changes";
 import { doctorNote, sampleWeek } from "@/lib/checkin";
 import { photoKey, savePhoto, shrinkImage, usePhotos } from "@/lib/photos";
 import { doctorNoteText, familySummary, whatsappLink } from "@/lib/share";
+import { familyAnswer } from "@/lib/familyAsk";
 import { saveCall } from "@/lib/history";
 import { emptyRecord as emptyRecordForSample } from "@/lib/types";
 
@@ -86,6 +87,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const previousVisit = visits[1] ?? null;
   const lastCheckin = newestFirst.find((c) => c.kind === "checkin" && c.checkin) ?? null;
   const urgentCheckin = lastCheckin?.checkin?.urgent && !lastCheckin.sample ? lastCheckin : null;
+  const withMessage = newestFirst.find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage)) ?? null;
+  const familyMessage = withMessage ? withMessage.checkin?.familyMessage ?? withMessage.ask?.familyMessage ?? null : null;
   const todayCheckin = !urgentCheckin && lastCheckin?.checkin?.level === "today" && !lastCheckin.sample ? lastCheckin : null;
 
   const shown = newestFirst.filter((c) =>
@@ -136,6 +139,11 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
             <Icon name="arrowRight" size={18} className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>
           {/* Check-ins can come before any visit call: show them anyway. */}
+          {(() => {
+            const w = [...calls].reverse().find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage));
+            const t = w ? w.checkin?.familyMessage ?? w.ask?.familyMessage : null;
+            return t && w ? <MessageFromHer who={patient.callsThem} text={t} at={w.startedAt} /> : null;
+          })()}
           <HowSheIs calls={calls} who={patient.callsThem} record={emptyRecordForSample} />
         </section>
       ) : (
@@ -199,6 +207,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
             </section>
           )}
 
+          {familyMessage && withMessage && <MessageFromHer who={patient.callsThem} text={familyMessage} at={withMessage.startedAt} />}
+
           {todayCheckin && (
             <section className="animate-rise mt-10 max-w-[58rem] rounded-2xl border border-accent/40 bg-wash p-6" role="status">
               <p className="font-serif text-[1.5rem] leading-snug text-accent">
@@ -221,6 +231,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
           {previousVisit && visits[0] && (
             <SinceLastVisit previous={previousVisit} latest={visits[0]} who={patient.callsThem} />
           )}
+
+          <AskAboutHer calls={calls} patient={patient} />
 
           <HowSheIs calls={calls} who={patient.callsThem} record={latest.record} />
 
@@ -413,6 +425,134 @@ function Hero({
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * The family asks by voice (or types): "How is Amma today?" Orma answers out
+ * loud from what is recorded, and shows the answer. Never advice.
+ */
+function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient }) {
+  const [q, setQ] = useState("");
+  const [a, setA] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [micProblem, setMicProblem] = useState<string | null>(null);
+  const who = patient.callsThem;
+
+  const speak = async (text: string) => {
+    try {
+      const res = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang: "en" }) });
+      const data = (await res.json()) as { audio?: string | null };
+      if (data.audio) {
+        await new Audio(`data:audio/mp3;base64,${data.audio}`).play().catch(() => {});
+        return;
+      }
+    } catch {
+      /* fall back to the browser's voice */
+    }
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-IN";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* no voice available: the answer is on screen */
+    }
+  };
+
+  const ask = (question: string) => {
+    const text = question.trim();
+    if (!text) return;
+    const out = familyAnswer(text, loadCallsSafe(calls), patient, new Date());
+    setQ(text);
+    setA(out.text);
+    void speak(out.text);
+  };
+
+  const listen = () => {
+    type Rec = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onerror: (e: { error: string }) => void; onend: () => void; start: () => void };
+    const W = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+    const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
+    if (!Ctor) {
+      setMicProblem("Voice input needs Chrome. You can type the question instead.");
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = "en-IN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => ask(e.results[0]?.[0]?.transcript ?? "");
+    rec.onerror = (e) => setMicProblem(e.error === "not-allowed" ? "Microphone is blocked for this page. Allow it, or type the question." : "Didn't catch that. Try again, or type it.");
+    rec.onend = () => setListening(false);
+    setMicProblem(null);
+    setListening(true);
+    rec.start();
+  };
+
+  const examples = [`How is ${who} today?`, "Did she take her tablets?", "Any message from her?", "When is her next visit?"];
+  return (
+    <section className="mt-16 max-w-4xl">
+      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Ask about {who}</h2>
+      <p className="mt-1 text-[0.95rem] text-ink-2">Speak or type. Orma answers out loud from what {who} told it. It doesn&apos;t give medical advice.</p>
+      <form
+        className="mt-4 flex flex-wrap items-center gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(q);
+        }}
+      >
+        <button
+          type="button"
+          onClick={listen}
+          aria-label="Ask by voice"
+          className={`grid size-12 shrink-0 cursor-pointer place-items-center rounded-full ${listening ? "animate-pulse bg-st-stopped text-white" : "bg-ink text-paper"}`}
+        >
+          <Icon name="mic" size={20} />
+        </button>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={listening ? "Listening…" : `How is ${who} today?`}
+          className="min-w-[14rem] flex-1 rounded-full border border-rule bg-white px-5 py-3 text-[1rem] text-ink outline-none focus:border-ink"
+        />
+        <button type="submit" className="cursor-pointer rounded-full bg-ink px-5 py-3 font-bold text-paper">Ask</button>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {examples.map((ex) => (
+          <button key={ex} type="button" onClick={() => ask(ex)} className="cursor-pointer rounded-full border border-rule px-3 py-1 text-[0.85rem] text-ink-2 hover:border-ink hover:text-ink">
+            {ex}
+          </button>
+        ))}
+      </div>
+      {micProblem && <p className="mt-2 text-[0.9rem] text-st-stopped">{micProblem}</p>}
+      {a && (
+        <div className="animate-rise mt-4 rounded-2xl border border-rule bg-wash/60 p-5" role="status" aria-live="polite">
+          <p className="text-[0.85rem] text-ink-3">You asked: “{q}”</p>
+          <p className="mt-1 font-serif text-[1.3rem] leading-snug text-ink">{a}</p>
+          <button type="button" onClick={() => void speak(a)} className="mt-2 cursor-pointer text-[0.85rem] text-ink-2 underline underline-offset-2">Say it again</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The freshest history: re-read so an answer includes a call that just finished. */
+function loadCallsSafe(fallback: CallLog[]): CallLog[] {
+  try {
+    return loadCalls();
+  } catch {
+    return fallback;
+  }
+}
+
+/** Her voice message to the family, word for word, with an English reading under it. */
+function MessageFromHer({ who, text, at }: { who: string; text: string; at: number }) {
+  return (
+    <section className="animate-rise mt-10 max-w-[58rem] rounded-2xl border border-ok/40 bg-ok/[0.05] p-6" aria-label={`Message from ${who}`}>
+      <p className="text-[0.8rem] font-bold tracking-wide text-ok uppercase">{who}&apos;s message for you · {fmtDate(at)}, {fmtTime(at)}</p>
+      <p lang="ml" className="mt-2 font-serif text-[1.6rem] leading-snug text-ink">“{text}”</p>
+      <p className="mt-1 text-[1rem] text-ink-2 italic"><En text={text} /></p>
     </section>
   );
 }
@@ -841,6 +981,7 @@ function Summary({ log }: { log: CallLog }) {
         Asked {a.questions.length} question{a.questions.length === 1 ? "" : "s"}: {a.questions.map((q) => `“${q}”`).join(", ")}.
         {a.forDoctor.length > 0 && ` ${a.forDoctor.length} saved for her doctor.`}
         {a.urgent && " Family notified."}
+        {a.familyMessage && <> Message for you: “<En text={a.familyMessage} />”.</>}
       </>
     );
   }
@@ -853,6 +994,7 @@ function Summary({ log }: { log: CallLog }) {
         {c.since && <> (<En text={c.since} />)</>}
         {c.trend && <>, {c.trend === "same" ? "same as the day before" : `${c.trend} than the day before`}</>}.
         {c.urgent ? " Family notified." : " Noted for the doctor."}
+        {c.familyMessage && <> Message for you: “<En text={c.familyMessage} />”.</>}
       </>
     );
   }

@@ -39,6 +39,29 @@ export type Question =
   | { kind: "food"; medicineId: string; ml: string; en: string }
   | { kind: "nextVisit"; ml: string; en: string };
 
+/**
+ * The same question, shorter, for when she asked to hear it again or didn't
+ * answer: the tablet's name first, then the fewest words that still ask it.
+ * Said slowly. Built from her own words for the tablet and fixed phrases.
+ */
+export function gentle(q: Question, record: VisitRecord): { ml: string; en: string; slow: true } {
+  const m = q.kind !== "nextVisit" ? record.medicines.find((x) => x.id === q.medicineId) : undefined;
+  const nameMl = m ? m.label ?? m.spokenName : "";
+  const nameEn = m ? referTo(m.label ?? m.spokenName).replace(/^the /, "The ").replace(/^[a-z]/, (c) => c.toUpperCase()) : "";
+  if (q.kind === "nextVisit") return { ml: "ഡോക്ടറെ ഇനി എന്നാണ് കാണേണ്ടത്?", en: "When do you see the doctor next?", slow: true };
+  if (q.kind === "food") return { ml: `${nameMl}. ഭക്ഷണത്തിന് മുമ്പോ, ശേഷമോ?`, en: `${nameEn}. Before food, or after?`, slow: true };
+  if (m?.ambiguity === "count_or_frequency" && m.dose) {
+    return { ml: `${m.dose} ഗുളികയാണോ, ${m.dose} നേരമാണോ?`, en: `${m.dose} tablets, or ${m.dose} times a day?`, slow: true };
+  }
+  if (q.kind === "medicine" && q.stated) return { ml: `${nameMl}. ശരിയാണോ?`, en: `${q.en.replace(/ Is that right\?$/, "")} Right?`, slow: true };
+  if (m && (m.status === "stopped" || m.ambiguity === "stop_or_continue" || m.ambiguity === "name_collision")) {
+    // A choice between two: keep both options, just slower.
+    return { ml: q.ml, en: q.en, slow: true };
+  }
+  if (m) return { ml: `${nameMl}. ദിവസം എത്ര നേരം?`, en: `${nameEn}. How many times a day?`, slow: true };
+  return { ml: q.ml, en: q.en, slow: true };
+}
+
 export function foodQuestion(medicine: Medicine): Question {
   return {
     kind: "food",

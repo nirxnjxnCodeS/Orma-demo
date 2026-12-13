@@ -145,7 +145,7 @@ class PhoneSession {
   }
 
   checkin: CheckIn | undefined;
-  ask: { questions: string[]; forDoctor: string[]; urgent: boolean } | undefined;
+  ask: { questions: string[]; forDoctor: string[]; urgent: boolean; familyMessage?: string } | undefined;
 
   finish(early = false) {
     if (this.done) return;

@@ -9,7 +9,7 @@ async function call(answers: string[]) {
   const io: any = { mode: "demo", amplitude: () => 0, stop() {}, say: async (l: any) => { said.push(l.en); }, listen: async () => answers[i++] ?? "" };
   return { c: await runCheckinFlow(io), said };
 }
-{ const { c, said } = await call(["I'm fine, thank you", "no, nothing"]); ok("fine: no follow-ups, no alert", c.fine && !c.urgent && said.length === 3, said.join(" | ")); }
+{ const { c, said } = await call(["I'm fine, thank you", "no, nothing"]); ok("fine: one gentle follow-up, the family question, no alert", c.fine && !c.urgent && said.length === 4 && said[2].includes("tell your family"), said.join(" | ")); }
 { const { c, said } = await call(["I've been feeling a bit dizzy since yesterday", "a little worse"]); ok("dizzy: skips 'since when' (she said it), asks trend, notes for doctor", c.symptoms.join() === "dizziness" && c.trend === "worse" && c.level === "note" && !said.some((s) => /since when/i.test(s)) && said.some((s) => /doctor hears/.test(s)), JSON.stringify(c)); }
 { const { c, said } = await call(["I have some chest pain", "since this morning", "worse"]); ok("chest pain: family told, 108 advised", c.urgent && said.some((s) => /108/.test(s)), JSON.stringify(c)); }
 { const { c } = await call(["No pain, just tired", "for two days", "same"]); ok("'no pain' is not pain", c.symptoms.join() === "tiredness", JSON.stringify(c)); }

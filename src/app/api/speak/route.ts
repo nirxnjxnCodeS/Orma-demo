@@ -19,7 +19,9 @@ export async function POST(request: Request) {
   const key = process.env.SARVAM_API_KEY;
   if (!key) return Response.json({ keyMissing: true, audio: null });
 
-  const { text, lang } = (await request.json()) as { text?: string; lang?: string };
+  const { text, lang, pace } = (await request.json()) as { text?: string; lang?: string; pace?: number };
+  // Slower when she asked to hear it again; kept in a safe range.
+  const speed = typeof pace === "number" && pace >= 0.5 && pace <= 1 ? pace : 0.85;
   if (!text) return Response.json({ audio: null });
 
   try {
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
         // speaker works here (lowercase): ishita, priya, kavitha, shreya, neha…
         speaker: process.env.SARVAM_SPEAKER || "ishita",
         output_audio_codec: "mp3",
-        pace: 0.85,
+        pace: speed,
       }),
     });
     if (!res.ok) return Response.json({ audio: null, error: `tts ${res.status}` });

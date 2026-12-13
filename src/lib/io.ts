@@ -13,7 +13,8 @@
  * into the call, listen() becomes the caller's audio sent to speech-to-text.
  */
 
-export type Spoken = { ml?: string; en: string };
+/** One line Orma says. `slow`: said more slowly, when she asked to hear it again or didn't answer. */
+export type Spoken = { ml?: string; en: string; slow?: boolean };
 
 /** What the screen should show besides subtitles: "speak now", or a problem to fix. */
 export type CallHooks = {
@@ -36,7 +37,7 @@ export type CallLang = "ml" | "en";
  */
 export function inLanguage(io: CallIO, lang: CallLang): CallIO {
   if (lang === "ml") return io;
-  return { ...io, say: (line) => io.say({ en: line.en }) };
+  return { ...io, say: (line) => io.say({ en: line.en, slow: line.slow }) };
 }
 
 export type CallIO = {
@@ -58,7 +59,8 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  */
 function speakingTime(line: Spoken): number {
   const text = line.ml ?? line.en;
-  return Math.min(6000, 900 + text.length * 55);
+  // A slow line takes longer to say.
+  return Math.min(line.slow ? 8000 : 6000, (900 + text.length * 55) * (line.slow ? 1.35 : 1));
 }
 
 export function createDemoIO(
@@ -171,7 +173,7 @@ export function createLiveIO(
         const res = await fetch("/api/speak", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: line.ml ?? line.en, lang }),
+          body: JSON.stringify({ text: line.ml ?? line.en, lang, ...(line.slow ? { pace: 0.7 } : {}) }),
         });
         data = await res.json();
       } catch {

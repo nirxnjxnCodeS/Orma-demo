@@ -11,12 +11,13 @@
 
 import { STRINGS } from "@/strings";
 import { isFiller, isRepeatRequest } from "./malayalam";
-import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
 import { buildCheckIn, checkinSymptoms, readSince, type CheckIn } from "./checkin";
 import { answer, intentOf, LINES, type AskContext } from "./ask";
+import { FAMILY_LINES, readFamilyMessage } from "./family";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import type { CallIO } from "./io";
@@ -139,12 +140,13 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?:
         show(draft);
       }
 
-      await io.say({ ml: q.ml, en: q.en });
+      // A second try is asked shorter and slower: she didn't catch it the first time.
+      await io.say(attempt > 0 ? gentle(q, draft) : { ml: q.ml, en: q.en });
       let answer = await io.listen(key, attempt);
       // "ഒന്നുകൂടി പറയാമോ?", "മനസ്സിലായില്ല": she wants the question again. Repeat
-      // it without using up one of her two tries, and don't keep it as a note.
+      // it, shorter and slower, without using up one of her two tries.
       for (let again = 0; again < 2 && isRepeatRequest(answer); again += 1) {
-        await io.say({ ml: q.ml, en: q.en });
+        await io.say(gentle(q, draft));
         answer = await io.listen(key, attempt);
       }
 
@@ -174,7 +176,7 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?:
       show(draft);
 
       if (result.outcome === "reask") {
-        await io.say(STRINGS.confirm.didntCatch);
+        await io.say({ ...STRINGS.confirm.didntCatch, slow: true });
       } else if (result.outcome === "gaveup" && q.kind === "medicine") {
         draft = {
           ...draft,
@@ -235,11 +237,18 @@ export async function runDoseFlow(
 
   let laters = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await io.say({
-      ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.label ?? target.spokenName),
-      en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.label ?? target.spokenName)),
-    });
-    const answer = await io.listen(`dose-${target.id}`, attempt);
+    const name = target.label ?? target.spokenName;
+    await io.say(
+      attempt === 0
+        ? { ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", name), en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(name)) }
+        : // Second time: shorter and slower.
+          { ml: `${name}. കഴിച്ചോ?`, en: `${referTo(name).replace(/^[a-z]/, (c) => c.toUpperCase())}. Have you taken it?`, slow: true },
+    );
+    let answer = await io.listen(`dose-${target.id}`, attempt);
+    if (isRepeatRequest(answer)) {
+      await io.say({ ml: `${name}. കഴിച്ചോ?`, en: `${referTo(name).replace(/^[a-z]/, (c) => c.toUpperCase())}. Have you taken it?`, slow: true });
+      answer = await io.listen(`dose-${target.id}`, attempt);
+    }
     if (tookIt(answer)) {
       const next = mark("taken");
       hooks.onRecord?.(next);
@@ -259,6 +268,25 @@ export async function runDoseFlow(
 
 
 /**
+ * "Anything you'd like me to tell your family?" Her answer, word for word, or
+ * null. One repeat if she asks; silence or a "no" is no message.
+ */
+async function askForFamilyMessage(io: CallIO): Promise<{ text: string; urgent: boolean } | null> {
+  await io.say(FAMILY_LINES.ask);
+  let heard = await io.listen("family-message", 0);
+  let read = readFamilyMessage(heard);
+  if (read.kind === "repeat") {
+    await io.say({ ...FAMILY_LINES.ask, slow: true });
+    heard = await io.listen("family-message", 1);
+    read = readFamilyMessage(heard);
+  }
+  if (read.kind !== "message") return null;
+  if (read.urgent) await io.say(LINES.urgent);
+  else await io.say(FAMILY_LINES.will);
+  return { text: read.text, urgent: read.urgent };
+}
+
+/**
  * The daily check-in. "How are you today?", then, if she names something:
  * since when, and better or worse than yesterday. Orma writes it down for the
  * doctor and never says what the cause might be. A warning sign (chest pain,
@@ -271,11 +299,12 @@ export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise
     await io.say(line);
     let a = await io.listen(key, 0);
     for (let again = 0; again < 2 && isRepeatRequest(a); again += 1) {
-      await io.say(line);
+      await io.say({ ...line, slow: true });
       a = await io.listen(key, 0);
     }
     if (!a.trim()) {
-      await io.say(STRINGS.confirm.didntCatch);
+      await io.say({ ...STRINGS.confirm.didntCatch, slow: true });
+      await io.say({ ...line, slow: true });
       a = await io.listen(key, 1);
     }
     if (a.trim()) answers.push(a);
@@ -297,7 +326,16 @@ export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise
   if (checkin.level === "now") await io.say(STRINGS.checkin.urgent);
   else if (checkin.level === "today") await io.say(STRINGS.checkin.today);
   else if (checkin.symptoms.length > 0 || (checkin.readings ?? []).length > 0) await io.say(STRINGS.checkin.noted);
-  await io.say(checkin.symptoms.length === 0 && (checkin.readings ?? []).length === 0 ? STRINGS.checkin.glad : STRINGS.checkin.close);
+  // Her voice message to the family, word for word.
+  const message = await askForFamilyMessage(io);
+  if (message) {
+    checkin.familyMessage = message.text;
+    if (message.urgent && checkin.level !== "now") {
+      checkin.level = "now";
+      checkin.urgent = true;
+    }
+  }
+  await io.say(checkin.symptoms.length === 0 && (checkin.readings ?? []).length === 0 && !message?.urgent ? STRINGS.checkin.glad : STRINGS.checkin.close);
   hooks.onPhase?.("SUMMARY");
   return checkin;
 }
@@ -312,7 +350,7 @@ export async function runAskFlow(
   io: CallIO,
   ctx: AskContext,
   hooks: FlowHooks = {},
-): Promise<{ questions: string[]; forDoctor: string[]; urgent: boolean }> {
+): Promise<{ questions: string[]; forDoctor: string[]; urgent: boolean; familyMessage?: string }> {
   hooks.onPhase?.("CONFIRMING");
   const questions: string[] = [];
   const forDoctor: string[] = [];
@@ -324,13 +362,13 @@ export async function runAskFlow(
     const heard = await io.listen(turn === 0 ? "ask-open" : "ask-more", 0);
     const intent = intentOf(heard, ctx.record.medicines);
     if (intent === "repeat") {
-      await io.say(last);
+      await io.say({ ...last, slow: true });
       continue;
     }
     if (intent === "empty" || intent === "help") {
       misses += 1;
       if (misses >= 3) break;
-      await io.say(intent === "empty" && misses === 1 ? STRINGS.confirm.didntCatch : LINES.help);
+      await io.say({ ...(intent === "empty" && misses === 1 ? STRINGS.confirm.didntCatch : LINES.help), slow: true });
       continue;
     }
     misses = 0;
@@ -343,7 +381,10 @@ export async function runAskFlow(
     await io.say(last);
     await io.say(LINES.more);
   }
+  // Only after a real conversation: not after three silences.
+  const message = misses >= 3 ? null : await askForFamilyMessage(io);
+  if (message?.urgent) urgent = true;
   await io.say(LINES.bye);
   hooks.onPhase?.("SUMMARY");
-  return { questions, forDoctor, urgent };
+  return { questions, forDoctor, urgent, familyMessage: message?.text };
 }
