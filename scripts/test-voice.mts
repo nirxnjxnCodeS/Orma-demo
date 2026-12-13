@@ -174,17 +174,17 @@ for (const [q, want] of INTENTS) {
 const A = (q: string, c = calls) => familyAnswer(q, c, patient, now).text;
 const has = (s: string, ...p: string[]) => p.every((x) => s.toLowerCase().includes(x.toLowerCase()));
 let ans = A("How is Amma today?");
-ok("family: how is she → today's check-in summary (dizziness)", has(ans, "this morning", "dizziness"), ans);
+ok("family: how is she → facts first (no yes/no word), dizziness, this morning", has(ans, "this morning", "dizziness") && !ans.startsWith("Mostly"), ans);
 ans = A("Did she take her tablets?");
-ok("family: tablets today → white tablet taken at 10; old miss not counted", has(ans, "took", "white tablet", "10:00") && !has(ans, "pink"), ans);
+ok("family: tablets today → 'Yes', white tablet at 10:00; old miss not counted; next reminder given", has(ans, "yes", "took", "white tablet", "10:00", "next reminder") && !has(ans, "missed"), ans);
 ans = A("Did she miss any dose?");
 ok("family: missed → nothing today, 1 since the last visit", has(ans, "nothing missed today", "1 dose was missed"), ans);
 ans = A("What tablets is she taking?");
-ok("family: list → white and pink with timing, yellow stopped", has(ans, "taking 2", "white tablet", "pink tablet", "stopped", "yellow"), ans);
+ok("family: list → two tablets with plain timing, yellow stopped", has(ans, "takes two", "white tablet, in the morning, after food", "pink tablet, at night, before food", "stopped the yellow tablet"), ans);
 ans = A("When is her next visit?");
 ok("family: next visit → next month + sugar test", has(ans, "next month", "sugar test"), ans);
 ans = A("What did the doctor change?");
-ok("family: changed → yellow stopped", has(ans, "yellow tablet stopped"), ans);
+ok("family: changed → added white and pink, stopped yellow", has(ans, "added the white tablet", "stopped the yellow tablet"), ans);
 ans = A("Any message from her?");
 ok("family: message → her words with day and time", has(ans, "call me this evening", "12:00"), ans);
 ans = A("What did she ask?");
@@ -196,7 +196,11 @@ ok("family: medical → no advice, ask her doctor", has(ans, "doesn't give medic
 ans = A("How is Amma today?", []);
 ok("family: no calls yet → says so", has(ans, "nothing from amma yet"), ans);
 ans = A("Did she take her tablets?", [log({ kind: "visit" })]);
-ok("family: no reminders today → can't say yet", has(ans, "no reminder calls have been answered today"), ans);
+ok("family: no reminders today → can't tell yet", has(ans, "can't tell yet"), ans);
+ans = A("How is she and did she take her tablets?");
+ok("family: two questions at once → both answered", has(ans, "dizziness", "took", "white tablet"), ans);
+ans = A("Is she okay?");
+ok("family: 'is she okay?' with a mild symptom → starts 'Mostly.'", ans.startsWith("Mostly."), ans);
 const urgentCalls = [...calls, log({ kind: "checkin", startedAt: t0(17), checkin: buildCheckIn(["I have chest pain"]) })];
 ans = A("How is Amma today?", urgentCalls);
 ok("family: urgent check-in → warning sign, call her", has(ans, "chest pain", "warning sign", "please call her"), ans);
@@ -240,7 +244,7 @@ for (const [q, want] of MORE) {
   r = M("ഇന്ന് ഗുളിക കഴിച്ചോ?");
   ok("family ML: no dose call today → says it can't tell yet", r.text.includes("പറയാൻ പറ്റില്ല"), r.text);
   r = familyAnswer("what did she tell about the tablets", mlCalls, patient, now);
-  ok("family EN: 'what did she tell about the tablets' → her tablet list in English", r.lang === "en" && /taking/.test(r.text) && /white tablet/i.test(r.text), r.text);
+  ok("family EN: 'what did she tell about the tablets' → her tablet list in English", r.lang === "en" && /takes/.test(r.text) && /white tablet/i.test(r.text), r.text);
   for (const q of ["അമ്മയ്ക്ക് എങ്ങനെയുണ്ട്?", "ഏതൊക്കെ ഗുളികയാണ്?", "ഡോക്ടറെ എന്നാണ് കാണേണ്ടത്?", "ഇന്ന് ഗുളിക കഴിച്ചോ?"]) {
     const a = M(q).text;
     ok(`family ML answers have no 'undefined'/'null'/dashes: "${q}"`, !/undefined|null|[—–]/.test(a), a);

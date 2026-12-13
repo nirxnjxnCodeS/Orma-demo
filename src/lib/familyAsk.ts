@@ -11,6 +11,7 @@ import { messageOf, type CallLog, type Patient } from "./history";
 import { doctorNote } from "./checkin";
 import { isEnglishText, referTo } from "./englishInput";
 import { glossInline } from "./english";
+import { buildSchedule, slotsFor } from "./schedule";
 
 export type FamilyIntent =
   | "howIs" | "tablets" | "missed" | "list" | "nextVisit" | "changed" | "message" | "questions"
@@ -47,7 +48,7 @@ export function familyIntent(q: string): FamilyIntent {
 }
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
-const time = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const time = (ms: number) => new Date(ms).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }).toUpperCase();
 const sameDay = (a: number, b: Date) => new Date(a).toDateString() === b.toDateString();
 const en = (s: string) => (isEnglishText(s) ? s : glossInline(s) || s);
 const nameOf = (s: string) => referTo(en(s));
@@ -60,103 +61,170 @@ export function familyAnswer(question: string, calls: CallLog[], patient: Patien
   return { ...familyAnswerEn(question, calls, patient, now), lang: "en" };
 }
 
+/** "this morning at 11:00 AM", "yesterday evening at 7:00 PM", "on Friday, 11 Dec at 9:00 AM". */
+export function whenSaid(ms: number, now: Date): string {
+  const d = new Date(ms);
+  const part = d.getHours() < 12 ? "morning" : d.getHours() < 17 ? "afternoon" : "evening";
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return `this ${part} at ${time(ms)}`;
+  if (d.toDateString() === yest.toDateString()) return `yesterday ${part} at ${time(ms)}`;
+  return `on ${day(ms)} at ${time(ms)}`;
+}
+
+/** Every intent in a question, in the order asked: "How is she and did she take her tablets?" */
+export function familyIntents(q: string): FamilyIntent[] {
+  const parts = q.split(/\?|\band also\b|\balso\b|\band\b|,|;|\bplus\b/i).map((x) => x.trim()).filter((x) => x.length > 2);
+  const found: FamilyIntent[] = [];
+  for (const p of parts.length > 1 ? parts : [q]) {
+    const i = familyIntent(p);
+    if (i !== "help" && !found.includes(i)) found.push(i);
+  }
+  return found.length ? found.slice(0, 3) : [familyIntent(q)];
+}
+
+const SLOT_WORD: Record<string, string> = { morning: "in the morning", afternoon: "in the afternoon", night: "at night" };
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/** How she takes one tablet, in plain words: "in the morning, after food". */
+function howEn(m: { dose?: string | null; frequency?: string | null; foodKind?: string | null; when?: string | null; spokenName: string; label?: string; status: string }): string {
+  const slots = slotsFor(m as never);
+  const parts: string[] = [];
+  if (m.dose && isEnglishText(m.dose)) parts.push(/^\d+$|^(one|two|three|half)$/i.test(m.dose) ? `${m.dose} at a time` : m.dose);
+  if (m.when === "as_needed") parts.push("only when needed");
+  else if (m.when === "weekly") parts.push("once a week");
+  else if (slots && slots.length) parts.push(list(slots.map((x) => SLOT_WORD[x])));
+  else if (m.frequency) parts.push(en(m.frequency));
+  if (m.foodKind) parts.push(`${m.foodKind} food`);
+  return parts.join(", ");
+}
+
 function familyAnswerEn(question: string, calls: CallLog[], patient: Patient, now: Date): { intent: FamilyIntent; text: string } {
-  const intent = familyIntent(question);
+  const intents = familyIntents(question);
+  if (intents.length > 1) {
+    const texts = intents.map((i) => answerOne(i, calls, patient, now, false));
+    return { intent: intents[0], text: texts.join(" ") };
+  }
+  // "Is she okay?" gets a yes/mostly/no first; "How is she?" gets the facts.
+  const yesNo = /^\s*(is|are|was|does|did|has|have)\b/i.test(question);
+  return { intent: intents[0], text: answerOne(intents[0], calls, patient, now, yesNo) };
+}
+
+function answerOne(intent: FamilyIntent, calls: CallLog[], patient: Patient, now: Date, yesNo = false): string {
   const who = patient.callsThem || "She";
   const real = calls.filter((c) => !c.sample);
   const newest = [...real].reverse();
   const latestVisit = newest.find((c) => c.kind === "visit" && c.record.medicines.length > 0);
   const record = latestVisit?.record ?? newest.find((c) => c.record.medicines.length > 0)?.record;
-  const say = (text: string) => ({ intent, text });
 
-  if (intent === "thanks") return say("You're welcome.");
-  if (intent === "medical") return say(`I can't answer that. Orma doesn't give medical advice. Please ask ${who}'s doctor. Her own questions for the doctor are on the printout.`);
-  if (intent === "help") {
-    return say(`You can ask me how ${who} is, whether she took her tablets today, what she's taking, when her next visit is, what the doctor changed, or if she left you a message.`);
-  }
-  if (real.length === 0) return say(`There's nothing from ${who} yet. Once she talks to Orma, I can tell you how she is.`);
+  if (intent === "thanks") return "You're welcome.";
+  if (intent === "medical") return `I can't answer that. Orma doesn't give medical advice, so please ask ${who}'s doctor. Her own questions for the doctor are on the printout.`;
+  if (intent === "help") return `You can ask me how ${who} is, whether she took her tablets today, what she's taking, when her next visit is, what the doctor changed, or if she left you a message.`;
+  if (real.length === 0) return `There's nothing from ${who} yet. Once she talks to Orma, I can tell you how she is.`;
 
   if (intent === "howIs") {
     const c = newest.find((x) => x.kind === "checkin" && x.checkin);
     if (!c?.checkin) {
       const mention = latestVisit?.record.mentions?.[0];
-      return say(mention ? `No daily check-in yet. On the visit call she mentioned: "${en(mention)}".` : `${who} hasn't had a daily check-in yet, so I don't know how she's feeling.`);
+      return mention
+        ? `There's no daily check-in yet. On the doctor-visit call she mentioned: "${en(mention)}".`
+        : `${who} hasn't had a daily check-in yet, so I don't know how she's feeling. Orma asks her every day once check-ins start.`;
     }
-    const when = sameDay(c.startedAt, now) ? `this ${new Date(c.startedAt).getHours() < 12 ? "morning" : new Date(c.startedAt).getHours() < 17 ? "afternoon" : "evening"}` : `on ${day(c.startedAt)}`;
     const k = c.checkin;
-    if (k.symptoms.length === 0 && !(k.readings ?? []).length) return say(`On the check-in ${when}, ${who} said she's feeling fine.`);
-    const urgent = k.level === "now" ? " That's a warning sign: she was told to call her doctor or 108 if it gets worse. Please call her." : k.level === "today" ? " Worth a call today." : "";
-    return say(`On the check-in ${when}, ${who} reported: ${k.summary || k.symptoms.join(", ")}${urgent}`);
+    const at = whenSaid(c.startedAt, now);
+    if (k.symptoms.length === 0 && !(k.readings ?? []).length) return `${yesNo ? "Yes. " : ""}${who} said she's feeling fine. She told Orma ${at}.`;
+    const symptoms = list(k.symptoms);
+    const since = k.since ? ` ${/^(since|for|today)/i.test(en(k.since)) ? en(k.since) : `since ${en(k.since)}`}` : "";
+    const trend = k.trend === "worse" ? ", and worse than the day before" : k.trend === "better" ? ", and better than the day before" : k.trend === "same" ? ", about the same as the day before" : "";
+    const readings = (k.readings ?? []).map((r) => `${r.kind === "sugar" ? "sugar" : "BP"} ${r.value}${r.flag ? ` (${r.flag})` : ""}`);
+    const body = `${who} said she has ${symptoms}${since}${trend}.${readings.length ? ` Her reading: ${list(readings)}.` : ""} She told Orma ${at}.`;
+    if (k.level === "now") return `${who} reported a warning sign: ${symptoms}. Orma told her to call her doctor or 108 if it gets worse. Please call her now. She told Orma ${at}.`;
+    if (k.level === "today") return `${yesNo ? "Not fully. " : ""}${body} It's worth calling her today.`;
+    return `${yesNo ? "Mostly. " : ""}${body}`;
   }
 
   if (intent === "tablets" || intent === "missed") {
     const today = newest.filter((c) => c.kind === "dose" && sameDay(c.startedAt, now));
     const outcomes = today.flatMap((c) => c.record.medicines.filter((m) => m.doseOutcome).map((m) => ({ name: m.label ?? m.spokenName, outcome: m.doseOutcome!, at: c.startedAt })));
-    if (intent === "missed") {
-      const note = doctorNote(real);
-      const todayMissed = outcomes.filter((o) => o.outcome === "missed");
-      if (todayMissed.length) return say(`Today ${who} said "later" twice for ${todayMissed.map((o) => nameOf(o.name)).join(", ")}, so it's marked missed. You might want to call her.`);
-      return say(note.missedDoses ? `Nothing missed today. Since the last visit, ${note.missedDoses} dose${note.missedDoses === 1 ? " was" : "s were"} missed.` : `No missed doses since the last visit.`);
-    }
-    if (!outcomes.length) return say(`No reminder calls have been answered today yet, so I can't say whether ${who} took her tablets.`);
     const taken = outcomes.filter((o) => o.outcome === "taken");
     const missed = outcomes.filter((o) => o.outcome === "missed");
-    const parts: string[] = [];
-    if (taken.length) parts.push(`${who} said she took ${taken.map((o) => `${nameOf(o.name)} at ${time(o.at)}`).join(", ")}`);
-    if (missed.length) parts.push(`${missed.map((o) => nameOf(o.name)).join(", ")} ${missed.length === 1 ? "is" : "are"} marked missed`);
-    return say(`Today: ${parts.join(". ")}.`);
+    // The next reminder today, so "not yet" comes with when.
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const upcoming = record
+      ? buildSchedule(record).reminders.filter((r) => r.time).find((r) => toMin(r.time!) > nowMin)
+      : undefined;
+    const nextLine = upcoming ? ` The next reminder is at ${upcoming.time} for ${nameOf(upcoming.medicine.label ?? upcoming.medicine.spokenName)}.` : "";
+    if (intent === "missed") {
+      const n = doctorNote(real).missedDoses;
+      if (missed.length) return `Yes. Today ${who} said "later" twice for ${list(missed.map((o) => nameOf(o.name)))}, so it's marked missed. You might want to call her.`;
+      return n ? `Nothing missed today. Since the last doctor visit, ${n} dose${n === 1 ? " was" : "s were"} missed.` : `No. She hasn't missed a dose since the last doctor visit.`;
+    }
+    if (!outcomes.length) return `I can't tell yet: no reminder call has been answered today.${nextLine}`;
+    if (taken.length && !missed.length) return `Yes. ${who} said she took ${list(taken.map((o) => `${nameOf(o.name)} at ${time(o.at)}`))}.${nextLine}`;
+    if (!taken.length) return `Not yet. ${who} said "later" for ${list(missed.map((o) => nameOf(o.name)))}, so it's marked missed. You might want to call her.${nextLine}`;
+    return `Partly. ${who} took ${list(taken.map((o) => `${nameOf(o.name)} at ${time(o.at)}`))}, but ${list(missed.map((o) => nameOf(o.name)))} is marked missed.${nextLine}`;
   }
 
-  if (!record) return say(`${who} hasn't told Orma about a doctor visit yet, so I don't have her medicines.`);
+  if (!record) return `${who} hasn't told Orma about a doctor visit yet, so I don't have her medicines.`;
 
   if (intent === "list") {
     const taking = record.medicines.filter((m) => m.status !== "stopped");
     const stopped = record.medicines.filter((m) => m.status === "stopped");
-    const one = (m: (typeof taking)[number]) => {
-      const how = [m.dose, m.frequency].filter(Boolean).map((x) => en(x!)).join(", ");
-      return `${nameOf(m.label ?? m.spokenName)}${how ? `, ${how}` : ""}${m.foodKind ? `, ${m.foodKind} food` : ""}`;
-    };
-    return say(
-      taking.length
-        ? `${who} is taking ${taking.length}: ${taking.map(one).join("; ")}.${stopped.length ? ` Stopped: ${stopped.map((m) => nameOf(m.spokenName)).join(", ")}.` : ""}`
-        : `${who} isn't taking any medicines right now, as she told it.`,
-    );
+    if (!taking.length) return `${who} isn't taking any medicines right now, as she told it.`;
+    const words = ["no", "one", "two", "three", "four", "five", "six"];
+    const items = taking.map((m) => {
+      const how = howEn(m);
+      return `${nameOf(m.label ?? m.spokenName)}${how ? `, ${how}` : ""}`;
+    });
+    const unsure = taking.filter((m) => m.confirmation !== "confirmed");
+    return `${who} takes ${words[taking.length] ?? taking.length} tablet${taking.length === 1 ? "" : "s"}: ${items.join("; ")}.${stopped.length ? ` The doctor stopped ${list(stopped.map((m) => nameOf(m.spokenName)))}.` : ""}${unsure.length ? ` ${cap(list(unsure.map((m) => nameOf(m.spokenName))))} wasn't fully clear on the call, so it's worth checking the slip.` : ""}`;
   }
 
   if (intent === "nextVisit") {
     const next = record.nextVisit ?? record.nextVisitRaw;
-    const tests = record.tests.length ? ` Tests before it: ${record.tests.map(en).join(", ")}.` : "";
-    return say(next ? `${who}'s next visit: ${en(next)}.${tests}` : `${who} didn't say when the next visit is.${tests}`);
+    const tests = record.tests.length ? ` She needs ${list(record.tests.map((t) => `a ${en(t)}`))} before it.` : "";
+    return next ? `Her next doctor visit is ${en(next).replace(/^on /, "on ")}.${tests}` : `${who} didn't say when the next visit is. It should be on the doctor's slip.${tests}`;
   }
 
   if (intent === "changed") {
     const moved = record.medicines.filter((m) => m.status !== "continued");
-    if (!moved.length) return say(`${who} said the doctor didn't change anything.`);
-    return say(`At the last visit: ${moved.map((m) => `${nameOf(m.spokenName)} ${m.status === "new" ? "is new" : m.status}`).join("; ")}.`);
+    if (!moved.length) return `${who} said the doctor didn't change anything.`;
+    const by = (st: string) => moved.filter((m) => m.status === st).map((m) => nameOf(m.spokenName));
+    const parts: string[] = [];
+    if (by("new").length) parts.push(`added ${list(by("new"))}`);
+    if (by("changed").length) parts.push(`changed ${list(by("changed"))}`);
+    if (by("stopped").length) parts.push(`stopped ${list(by("stopped"))}`);
+    return `At the last visit, the doctor ${list(parts)}.`;
   }
 
   if (intent === "message") {
     const w = newest.find((c) => messageOf(c));
     const msg = w ? messageOf(w) : null;
-    return say(msg && w ? `On ${day(w.startedAt)} at ${time(w.startedAt)}, ${who} said: "${en(msg)}".` : `${who} hasn't left you a message.`);
+    return msg && w ? `Yes. ${who} left you a message ${whenSaid(w.startedAt, now)}: "${en(msg)}".` : `No, ${who} hasn't left you a message.`;
   }
 
   if (intent === "questions") {
     const qs = doctorNote(real).questions;
-    return say(qs.length ? `${who} asked ${qs.length === 1 ? "one question" : `${qs.length} questions`} for her doctor: ${qs.map((q) => `"${en(q.text)}"`).join("; ")}.` : `${who} hasn't asked any questions for her doctor.`);
+    return qs.length ? `${who} asked ${qs.length === 1 ? "one question" : `${qs.length} questions`} for her doctor: ${qs.map((q) => `"${en(q.text)}"`).join("; ")}. They're on the printout.` : `${who} hasn't asked any questions for her doctor.`;
   }
 
   if (intent === "warning") {
     const w = newest.find((c) => c.checkin?.level === "now" || c.ask?.urgent || (c.kind === "visit" && c.familyNotified));
-    return say(w ? `Yes. On ${day(w.startedAt)} at ${time(w.startedAt)}: ${w.checkin?.summary ?? (w.ask ? "she mentioned a warning sign while asking questions" : "she mentioned how she is feeling")}. Please call her.` : `No warning signs since the last visit.`);
+    return w ? `Yes. ${whenSaid(w.startedAt, now).replace(/^./, (x) => x.toUpperCase())}, ${who} reported ${w.checkin ? list(w.checkin.symptoms) : "a warning sign"}. Please call her.` : `No warning signs since the last doctor visit.`;
   }
 
   if (intent === "lastCall") {
     const c = newest[0];
-    return say(`The last call was ${KIND[c.kind]} on ${day(c.startedAt)} at ${time(c.startedAt)}.`);
+    return `The last call was ${KIND[c.kind]}, ${whenSaid(c.startedAt, now)}.`;
   }
+  return `You can ask me how ${who} is, or whether she took her tablets.`;
+}
 
-  return say(cap(`you can ask me how ${who} is, or whether she took her tablets.`));
+function toMin(t: string): number {
+  const m = t.match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (!m) return 0;
+  const h = (Number(m[1]) % 12) + (m[3].toUpperCase() === "PM" ? 12 : 0);
+  return h * 60 + Number(m[2]);
 }
 
 // ── Malayalam, for a family member who asks in Malayalam ─────────────────
@@ -165,7 +233,8 @@ const dayMl = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "n
 
 function familyAnswerMl(question: string, calls: CallLog[], patient: Patient, now: Date): { intent: FamilyIntent; text: string } {
   const intent = familyIntent(question);
-  const who = patient.callsThem || "അമ്മ";
+  const ML_NAMES: Record<string, string> = { amma: "അമ്മ", achan: "അച്ഛൻ", achchan: "അച്ഛൻ", acchan: "അച്ഛൻ", ammachi: "അമ്മച്ചി", appachan: "അപ്പച്ചൻ", ammumma: "അമ്മൂമ്മ", appooppan: "അപ്പൂപ്പൻ", muthassi: "മുത്തശ്ശി" };
+  const who = ML_NAMES[(patient.callsThem || "").toLowerCase()] ?? (patient.callsThem || "അമ്മ");
   const real = calls.filter((c) => !c.sample);
   const newest = [...real].reverse();
   const latestVisit = newest.find((c) => c.kind === "visit" && c.record.medicines.length > 0);
