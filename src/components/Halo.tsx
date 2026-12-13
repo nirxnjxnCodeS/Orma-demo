@@ -9,7 +9,7 @@ type HaloProps = {
 
 export function Halo({ mode, ringRef }: HaloProps) {
   return (
-    <div className="relative size-halo" aria-hidden="true">
+    <div className="relative size-halo shrink-0" aria-hidden="true">
       {/* soft glow behind the ring */}
       <div
         className={`absolute -inset-6 rounded-full bg-halo/15 blur-2xl transition-opacity duration-300 ${
