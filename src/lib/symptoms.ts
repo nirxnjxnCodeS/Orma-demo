@@ -133,6 +133,8 @@ export function readSymptoms(text: string): Array<{ label: string; level: Level 
     // advice ("watch for chest pain", "if you get dizzy") is not how she feels.
     text = text
       .replace(/\bblood (pressure|sugar|test|report|count)s?\b/gi, "$1")
+      // "Dolo only when there is a fever": when to take a tablet, not how she feels.
+      .replace(/\b(only )?(when|whenever|if) (there is|there's|you have|you get) (a |an )?(fever|pain|headache|cold|cough)\b/gi, " ")
       .replace(/[^.!?]*\b(watch (out )?for|look out for|keep an eye|if (you|i|she) (get|gets|have|has|feel|feels)|in case (of|you|i)|such as|doctor (said|told|asked) (me |her )?to (watch|look|check))\b[^.!?]*/gi, " ");
     let raw = ` ${text} `;
     let rest = ` ${text} `.replace(NEG_EN, " ");

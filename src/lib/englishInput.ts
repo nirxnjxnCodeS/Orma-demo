@@ -76,6 +76,8 @@ export function tokenizeEn(text: string): string[] {
     // Speech recognition slips: "tablet's evening", "tab let", "green table".
     .replace(/\b(tablet|pill|capsule|tablets|pills|capsules)'s\b/g, "$1")
     .replace(/\btab let\b/g, "tablet")
+    // "Follow 650", "Dollo 650": speech-to-text for Dolo 650.
+    .replace(/\b(follow|dollo|dola|dolo|polo|dolor|tolo|doll o)\s*-?\s*650\b/g, "dolo 650")
     .replace(new RegExp(`\\b(${["white", "pink", "yellow", "red", "blue", "green", "orange", "brown", "black", "purple"].join("|")}) (table|tab)\\b`, "g"), "$1 tablet")
     .replace(/,/g, " , ")
     .replace(/[^a-z0-9/'\-, ]+/g, " ")
@@ -94,6 +96,8 @@ export function isEnglishText(text: string): boolean {
 
 function sentencesEn(text: string): string[] {
   return text
+    // One long spoken sentence: "…before food and stop the yellow tablet and the Dolo…".
+    .replace(/,?\s+and\s+(?=(stop (the|taking)|stopped the|discontinue the|don't take|do not take|no more the|the (white|pink|yellow|red|blue|green|orange|brown|black|purple)\b|take the|also|to come|come back|dolo)\b)/gi, ". ")
     .split(/[.;!?\n]+/)
     .map((s) => s.trim())
     .filter(Boolean);
