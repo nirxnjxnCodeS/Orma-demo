@@ -277,6 +277,14 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                       <PhoneIcon /> Ring {patient.name}&apos;s phone
                     </button>
                   )}
+                  {/* The daily check-in: available any time, not only after a visit call. */}
+                  <button
+                    type="button"
+                    onClick={() => void start("checkin", { speak: canSpeak, lang })}
+                    className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 text-[0.92rem] font-semibold text-halo underline-offset-4 hover:underline"
+                  >
+                    <Icon name="mic" size={15} /> Daily check-in: “How are you feeling today?”
+                  </button>
                 </>
               )}
             </div>
