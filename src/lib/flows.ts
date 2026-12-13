@@ -378,6 +378,7 @@ export async function runAskFlow(
     const intent = intentOf(heard, ctx.record.medicines);
     if (intent === "repeat") {
       await io.say({ ...last, slow: true });
+      if (turn > 0 || last !== LINES.opening) await io.say({ ...LINES.more, slow: true });
       continue;
     }
     if (intent === "empty" || intent === "help") {

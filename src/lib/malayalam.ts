@@ -270,8 +270,8 @@ export function mentionsSymptom(text: string): boolean {
 }
 
 /** "ഒന്നുകൂടി പറയാമോ?", "എന്താ? മനസ്സിലായില്ല", "repeat that": she wants the question again. */
-const REPEAT_LEAD = new Set(["hello", "hmm", "hm", "oh", "orma", "dear", "ആ", "ഓ", "അമ്മേ", "മോളേ", "മോളെ", "ഹലോ", "ഉം", "ഓർമ്മ", "ഓർമ"]);
-const REPEAT_TAIL = new Set(["dear", "please", "orma", "മോളേ", "മോളെ", "കേട്ടോ", "ഓർമ്മ", "ഓർമ"]);
+const REPEAT_LEAD = new Set(["hello", "hmm", "hm", "oh", "orma", "arma", "urma", "norma", "ormaa", "dear", "ആ", "ഓ", "അമ്മേ", "മോളേ", "മോളെ", "ഹലോ", "ഉം", "ഓർമ്മ", "ഓർമ"]);
+const REPEAT_TAIL = new Set(["dear", "please", "orma", "arma", "urma", "norma", "ormaa", "മോളേ", "മോളെ", "കേട്ടോ", "ഓർമ്മ", "ഓർമ"]);
 const REPEAT_CORE = new RegExp(
   "^(" +
     [

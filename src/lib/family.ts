@@ -27,7 +27,7 @@ const NOTHING_PHRASES = [
   "leave it", "not today", "not now", "that's all", "thats all", "that's it", "i'm fine", "im fine", "i am fine",
   "i'm okay", "i'm ok", "i am okay", "all okay", "all ok", "all good", "it's okay", "it's fine", "no need",
   "no thanks", "thank you", "tell me", "onnum illa",
-  "nothing", "no", "nope", "nah", "thanks", "ok", "okay", "fine", "alright", "sorry", "orma", "dear", "please",
+  "nothing", "no", "nope", "nah", "thanks", "ok", "okay", "fine", "alright", "sorry", "orma", "arma", "urma", "norma", "ormaa", "dear", "please",
   "hello", "oh", "illa", "onnumilla", "venda", "mathi",
   "ഒന്നും പറയാനില്ല", "എനിക്ക് സുഖമാണ്", "എനിക്ക് കുഴപ്പമില്ല", "ഒന്നുമില്ലാട്ടോ", "ഒന്നുമില്ല", "ഒന്നും ഇല്ല",
   "ഒന്നും വേണ്ട", "ഒന്ന് പറ", "അത് വേണ്ട", "അതേ", "അത്", "ഇപ്പോൾ", "ഇപ്പോ", "ഇല്ലാ", "ഇല്ല", "വേണ്ട", "മതി", "നന്ദി", "ശരി",
