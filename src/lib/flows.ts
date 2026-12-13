@@ -158,7 +158,9 @@ export async function runVisitFlow(io: CallIO, hooks: FlowHooks = {}, previous?:
       // Three non-answers in a row (silence, "yes", "I don't know"): she may have
       // stepped away or can't hear. Stop asking; rows stay unconfirmed, the call closes politely.
 
-      silent = answer.trim() && !isFiller(answer) ? 0 : silent + 1;
+      // A "yes" to "white tablet, twice a day. Is that right?" is an answer, not silence.
+      const answeredCheck = q.kind === "medicine" && q.stated && result.outcome === "confirmed";
+      silent = answeredCheck || (answer.trim() && !isFiller(answer)) ? 0 : silent + 1;
 
       if (silent >= 3) {
 
