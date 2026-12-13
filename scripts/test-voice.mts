@@ -212,6 +212,41 @@ for (const q of ["How is Amma today?", "Did she take her tablets?", "What tablet
   ok(`family answers have no 'undefined', 'null' or dashes: "${q}"`, !/undefined|null|[—–]/.test(a), a);
 }
 
+// ═══ 3b. Family questions in any wording, and in Malayalam ═══════════
+const MORE: Array<[string, string]> = [
+  ["what did she tell about the tablets", "list"], ["tell me about her medicines", "list"], ["what medicines did the doctor give", "list"],
+  ["her prescription", "list"], ["is she taking her pills properly", "tablets"], ["did amma have her medicine this morning", "tablets"],
+  ["what did she say", "message"], ["how is she doing", "howIs"], ["is mom feeling better", "howIs"], ["what's her condition", "howIs"],
+  ["when is the doctor", "nextVisit"], ["അമ്മ ഗുളിക കഴിച്ചോ", "tablets"], ["അമ്മയ്ക്ക് സുഖമാണോ", "howIs"], ["ഡോക്ടറെ എന്നാണ് കാണേണ്ടത്", "nextVisit"],
+  ["അമ്മ എന്തെങ്കിലും പറഞ്ഞോ", "message"], ["ഏതൊക്കെ ഗുളികയാണ്", "list"], ["അടുത്ത തവണ എന്നാണ്", "nextVisit"],
+];
+for (const [q, want] of MORE) {
+  const got = familyIntent(q);
+  ok(`family intent (any wording) "${q}" → ${want}`, got === want, `got ${got}`);
+}
+{
+  const mlCalls: CallLog[] = [
+    log({ kind: "visit", startedAt: t0(9, 5), record: settle(extract("വെള്ള ഗുളിക രാവിലെ ഭക്ഷണം കഴിഞ്ഞ്. മഞ്ഞ ഗുളിക നിർത്തി. അടുത്ത മാസം വരണം.")) }),
+    log({ kind: "checkin", startedAt: t0(11), checkin: buildCheckIn(["തലകറക്കം ഉണ്ട്", "ഇന്നലെ മുതൽ"]) }),
+    log({ kind: "visit", startedAt: t0(12), record: { ...settle(extract("വെള്ള ഗുളിക രാവിലെ ഭക്ഷണം കഴിഞ്ഞ്.")), familyMessage: "മോളോട് വിളിക്കാൻ പറയണം" } }),
+  ];
+  const M = (q: string) => familyAnswer(q, mlCalls, patient, now);
+  let r = M("അമ്മയ്ക്ക് എങ്ങനെയുണ്ട്?");
+  ok("family ML: how is she → Malayalam, her own words", r.lang === "ml" && r.text.includes("തലകറക്കം ഉണ്ട്"), r.text);
+  r = M("ഏതൊക്കെ ഗുളികയാണ്?");
+  ok("family ML: tablets → Malayalam list with timing", r.lang === "ml" && r.text.includes("വെള്ള ഗുളിക") && r.text.includes("ഭക്ഷണം കഴിഞ്ഞ്"), r.text);
+  r = M("അമ്മ എന്തെങ്കിലും പറഞ്ഞോ?");
+  ok("family ML: message → her words", r.text.includes("മോളോട് വിളിക്കാൻ പറയണം"), r.text);
+  r = M("ഇന്ന് ഗുളിക കഴിച്ചോ?");
+  ok("family ML: no dose call today → says it can't tell yet", r.text.includes("പറയാൻ പറ്റില്ല"), r.text);
+  r = familyAnswer("what did she tell about the tablets", mlCalls, patient, now);
+  ok("family EN: 'what did she tell about the tablets' → her tablet list in English", r.lang === "en" && /taking/.test(r.text) && /white tablet/i.test(r.text), r.text);
+  for (const q of ["അമ്മയ്ക്ക് എങ്ങനെയുണ്ട്?", "ഏതൊക്കെ ഗുളികയാണ്?", "ഡോക്ടറെ എന്നാണ് കാണേണ്ടത്?", "ഇന്ന് ഗുളിക കഴിച്ചോ?"]) {
+    const a = M(q).text;
+    ok(`family ML answers have no 'undefined'/'null'/dashes: "${q}"`, !/undefined|null|[—–]/.test(a), a);
+  }
+}
+
 // ═══ 4. Live call, 13 Dec (counts before names, "ഒരിക്കൽ", night in the food answer, advice after "nothing else") ═══
 {
   const script = (q: string): string => {

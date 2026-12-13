@@ -439,11 +439,13 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
   const [a, setA] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [micProblem, setMicProblem] = useState<string | null>(null);
+  const [micLang, setMicLang] = useState<"en-IN" | "ml-IN">("en-IN");
   const who = patient.callsThem;
 
   const speak = async (text: string) => {
+    const lang = /[\u0D00-\u0D7F]/.test(text) ? "ml" : "en";
     try {
-      const res = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang: "en" }) });
+      const res = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang }) });
       const data = (await res.json()) as { audio?: string | null };
       if (data.audio) {
         await new Audio(`data:audio/mp3;base64,${data.audio}`).play().catch(() => {});
@@ -454,7 +456,7 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     }
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-IN";
+      u.lang = lang === "ml" ? "ml-IN" : "en-IN";
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     } catch {
@@ -480,7 +482,7 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
       return;
     }
     const rec = new Ctor();
-    rec.lang = "en-IN";
+    rec.lang = micLang;
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (e) => ask(e.results[0]?.[0]?.transcript ?? "");
@@ -491,11 +493,28 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     rec.start();
   };
 
-  const examples = [`How is ${who} today?`, "Did she take her tablets?", "Any message from her?", "When is her next visit?"];
+  const examples =
+    micLang === "ml-IN"
+      ? [`${who}ക്ക് എങ്ങനെയുണ്ട്?`, "ഇന്ന് ഗുളിക കഴിച്ചോ?", "എന്തെങ്കിലും പറഞ്ഞോ?", "ഏതൊക്കെ ഗുളികയാണ്?"]
+      : [`How is ${who} today?`, "Did she take her tablets?", "Any message from her?", "What tablets is she taking?"];
   return (
     <section className="mt-16 max-w-4xl">
       <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Ask about {who}</h2>
-      <p className="mt-1 text-[0.95rem] text-ink-2">Speak or type. Orma answers out loud from what {who} told it. It doesn&apos;t give medical advice.</p>
+      <p className="mt-1 text-[0.95rem] text-ink-2">Speak or type, in English or Malayalam. Orma answers out loud from what {who} told it. It doesn&apos;t give medical advice.</p>
+      <div className="mt-3 flex gap-2 text-[0.85rem]" role="radiogroup" aria-label="Language you speak">
+        {(["en-IN", "ml-IN"] as const).map((l) => (
+          <button
+            key={l}
+            type="button"
+            role="radio"
+            aria-checked={micLang === l}
+            onClick={() => setMicLang(l)}
+            className={`cursor-pointer rounded-full border px-3 py-1 ${micLang === l ? "border-ink bg-ink text-paper" : "border-rule text-ink-2"}`}
+          >
+            {l === "en-IN" ? "English" : "മലയാളം"}
+          </button>
+        ))}
+      </div>
       <form
         className="mt-4 flex flex-wrap items-center gap-3"
         onSubmit={(e) => {

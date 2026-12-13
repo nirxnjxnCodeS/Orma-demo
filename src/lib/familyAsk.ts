@@ -23,9 +23,9 @@ const R: Array<[FamilyIntent, RegExp]> = [
   ["message", /\b(message|did she (say|tell|ask) (me|us|anything)|say anything (to|for) (me|us)|tell (me|us) anything|anything for (me|us)|what did (amma|mom|she) say)\b|സന്ദേശം|എന്തെങ്കിലും പറഞ്ഞോ/i],
   ["questions", /\b(questions?|what did she ask|did she ask|asked (orma|anything))\b/i],
   ["missed", /\b(missed|miss(ed)? (a |any )?(dose|tablet|medicine)s?|skipp?(ed)?|forgot|forgotten|not taken)\b/i],
-  ["tablets", /\b((did|has|have) (she|amma|mom|mother|dad|achan|achchan) (take|taken|took|had)|tablets? (today|taken)|taken (her|the) (tablets?|medicines?|pills?)|take (her|the) (tablets?|medicines?))\b|ഗുളിക കഴിച്ചോ|മരുന്ന് കഴിച്ചോ/i],
+  ["tablets", /\b((did|has|have) (she|amma|mom|mother|dad|achan|achchan) (take|taken|took|had)|tablets? (today|taken)|taken (her|the) (tablets?|medicines?|pills?)|take (her|the) (tablets?|medicines?)|(is|was) (she|amma|mom|mother) taking .*\b(properly|regularly|on time|correctly)|taking (her|the) (tablets?|pills?|medicines?) (properly|regularly|on time|correctly))\b|ഗുളിക കഴിച്ചോ|മരുന്ന് കഴിച്ചോ/i],
   ["list", /\b((what|which) (tablets|medicines|pills|meds)|her (tablets|medicines|meds|pills)|how many (tablets|medicines)|list|prescription|what is she taking|what('s| is) she on)\b|ഏതൊക്കെ ഗുളിക/i],
-  ["nextVisit", /\b(next (visit|appointment|checkup|check-up|review)|when .*(doctor|hospital|visit|appointment)|appointment|follow ?-?up|tests?|scan)\b|ഡോക്ടറെ എന്ന്/i],
+  ["nextVisit", /\b(next (visit|appointment|checkup|check-up|review)|when .*(doctor|hospital|visit|appointment)|appointment|follow ?-?up|tests?|scan)\b|ഡോക്ടറെ എന്ന|അടുത്ത തവണ/i],
   ["changed", /\b(what (did|has) the doctor (change|changed|stop|add)|what changed|anything (new|changed)|any changes?|what('s| is) new)\b/i],
   ["lastCall", /\b(last (call|spoke|talked|time)|when did (she|orma) (last )?(call|talk|speak)|did orma call|has orma called)\b/i],
   ["howIs", /\b(how (is|was|'s) (she|amma|mom|mother|achan|achchan|dad|her|grandma|ammachi)|is (she|amma|mom) (ok|okay|fine|alright|all right|well|good|better|sick|unwell)|how('s| is) (her )?(health|day|today)|how (she|amma) (is|feels)|feeling|any (problem|issue|symptom|complaint)s?|update|status|news)\b|എങ്ങനെയുണ്ട്|സുഖമാണോ/i],
@@ -35,6 +35,14 @@ export function familyIntent(q: string): FamilyIntent {
   const text = q.trim();
   if (!text) return "help";
   for (const [intent, re] of R) if (re.test(text)) return intent;
+  // Any other wording: go by the words that matter. Tablets win over "tell/say".
+  const t = text.toLowerCase();
+  const tablets = /\b(tablets?|medicines?|medication|pills?|meds|capsules?|dose|doses|prescription|drugs?)\b|ഗുളിക|മരുന്ന്/.test(t);
+  if (tablets && /\b(take|taken|took|taking|had|today|this morning|tonight|properly|regularly|on time)\b|കഴിച്ച|കഴിക്കുന്നുണ്ടോ/.test(t)) return "tablets";
+  if (tablets) return "list";
+  if (/\b(doctor|visit|hospital|clinic|appointment|checkup|review|test)\b|ഡോക്ടർ|ഡോക്ടറ|ആശുപത്രി|ടെസ്റ്റ്/.test(t)) return "nextVisit";
+  if (/\b(message|said|say|says|tell|told|wants?|asked me)\b|പറഞ്ഞ/.test(t)) return "message";
+  if (/\b(feel|feeling|felt|health|sick|ill|pain|fine|well|okay|ok|doing|condition|today)\b|സുഖ|വയ്യ|എങ്ങനെ/.test(t)) return "howIs";
   return "help";
 }
 
@@ -46,8 +54,13 @@ const nameOf = (s: string) => referTo(en(s));
 const cap = (s: string) => s.replace(/^[a-z]/, (c) => c.toUpperCase());
 const KIND: Record<CallLog["kind"], string> = { visit: "a doctor-visit call", dose: "a dose reminder", previsit: "a day-before-visit call", checkin: "a daily check-in", ask: "a call where she asked questions" };
 
-/** One spoken answer for the family, in English. */
-export function familyAnswer(question: string, calls: CallLog[], patient: Patient, now: Date = new Date()): { intent: FamilyIntent; text: string } {
+/** One spoken answer for the family: in Malayalam if they asked in Malayalam, else English. */
+export function familyAnswer(question: string, calls: CallLog[], patient: Patient, now: Date = new Date()): { intent: FamilyIntent; text: string; lang: "en" | "ml" } {
+  if (/[\u0D00-\u0D7F]/.test(question)) return { ...familyAnswerMl(question, calls, patient, now), lang: "ml" };
+  return { ...familyAnswerEn(question, calls, patient, now), lang: "en" };
+}
+
+function familyAnswerEn(question: string, calls: CallLog[], patient: Patient, now: Date): { intent: FamilyIntent; text: string } {
   const intent = familyIntent(question);
   const who = patient.callsThem || "She";
   const real = calls.filter((c) => !c.sample);
@@ -144,4 +157,92 @@ export function familyAnswer(question: string, calls: CallLog[], patient: Patien
   }
 
   return say(cap(`you can ask me how ${who} is, or whether she took her tablets.`));
+}
+
+// ── Malayalam, for a family member who asks in Malayalam ─────────────────
+const ST_ML: Record<string, string> = { new: "പുതിയത്", changed: "മാറ്റി", stopped: "നിർത്തി", continued: "പഴയതുപോലെ" };
+const dayMl = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+function familyAnswerMl(question: string, calls: CallLog[], patient: Patient, now: Date): { intent: FamilyIntent; text: string } {
+  const intent = familyIntent(question);
+  const who = patient.callsThem || "അമ്മ";
+  const real = calls.filter((c) => !c.sample);
+  const newest = [...real].reverse();
+  const latestVisit = newest.find((c) => c.kind === "visit" && c.record.medicines.length > 0);
+  const record = latestVisit?.record ?? newest.find((c) => c.record.medicines.length > 0)?.record;
+  const say = (text: string) => ({ intent, text });
+  const nm = (m: { label?: string; spokenName: string }) => m.label ?? m.spokenName;
+
+  if (intent === "thanks") return say("ശരി.");
+  if (intent === "medical") return say(`അതിന് ഉത്തരം പറയാൻ എനിക്ക് പറ്റില്ല. ഓർമ മെഡിക്കൽ ഉപദേശം തരില്ല. ${who}യുടെ ഡോക്ടറോട് ചോദിക്കണം.`);
+  if (intent === "help") return say(`${who}ക്ക് എങ്ങനെയുണ്ട്, ഇന്ന് ഗുളിക കഴിച്ചോ, ഏതൊക്കെ ഗുളിക, അടുത്ത തവണ ഡോക്ടറെ എന്ന്, ${who} എന്തെങ്കിലും പറഞ്ഞോ. ഇതൊക്കെ എന്നോട് ചോദിക്കാം.`);
+  if (real.length === 0) return say(`${who} ഇതുവരെ ഓർമയോട് ഒന്നും പറഞ്ഞിട്ടില്ല.`);
+
+  if (intent === "howIs") {
+    const c = newest.find((x) => x.kind === "checkin" && x.checkin);
+    if (!c?.checkin) return say(`${who}യുമായി ഇതുവരെ ദിവസേനയുള്ള ചെക്ക്-ഇൻ നടന്നിട്ടില്ല.`);
+    const k = c.checkin;
+    const when = sameDay(c.startedAt, now) ? "ഇന്ന്" : dayMl(c.startedAt);
+    if (k.symptoms.length === 0 && !(k.readings ?? []).length) return say(`${when} ചോദിച്ചപ്പോൾ ${who} സുഖമാണെന്ന് പറഞ്ഞു.`);
+    const urgent = k.level === "now" ? " ഇത് അപകട സൂചനയാണ്. ഉടനെ വിളിക്കണം." : k.level === "today" ? " ഇന്ന് ഒന്ന് വിളിച്ചു നോക്കണം." : "";
+    return say(`${when} ${who} പറഞ്ഞത്: “${k.said.join(" … ")}”.${urgent}`);
+  }
+
+  if (intent === "tablets" || intent === "missed") {
+    const today = newest.filter((c) => c.kind === "dose" && sameDay(c.startedAt, now));
+    const outcomes = today.flatMap((c) => c.record.medicines.filter((m) => m.doseOutcome).map((m) => ({ name: nm(m), outcome: m.doseOutcome!, at: c.startedAt })));
+    const taken = outcomes.filter((o) => o.outcome === "taken");
+    const missed = outcomes.filter((o) => o.outcome === "missed");
+    if (intent === "missed") {
+      const n = doctorNote(real).missedDoses;
+      if (missed.length) return say(`ഇന്ന് ${missed.map((o) => o.name).join(", ")} കഴിച്ചിട്ടില്ല (രണ്ടു തവണ "പിന്നെ" എന്ന് പറഞ്ഞു). ഒന്ന് വിളിച്ചു നോക്കണം.`);
+      return say(n ? `ഇന്ന് ഒന്നും മുടങ്ങിയിട്ടില്ല. കഴിഞ്ഞ തവണ ഡോക്ടറെ കണ്ടതിനു ശേഷം ${n} തവണ മുടങ്ങി.` : "കഴിഞ്ഞ തവണ ഡോക്ടറെ കണ്ടതിനു ശേഷം ഒന്നും മുടങ്ങിയിട്ടില്ല.");
+    }
+    if (!outcomes.length) return say(`ഇന്ന് ഓർമ്മിപ്പിക്കൽ കോളുകൾക്ക് ഇതുവരെ മറുപടി ഇല്ല. അതുകൊണ്ട് ${who} ഗുളിക കഴിച്ചോ എന്ന് പറയാൻ പറ്റില്ല.`);
+    const parts: string[] = [];
+    if (taken.length) parts.push(`${taken.map((o) => `${o.name} (${time(o.at)})`).join(", ")} കഴിച്ചു എന്ന് ${who} പറഞ്ഞു`);
+    if (missed.length) parts.push(`${missed.map((o) => o.name).join(", ")} കഴിച്ചിട്ടില്ല`);
+    return say(`ഇന്ന്: ${parts.join(". ")}.`);
+  }
+
+  if (!record) return say(`${who} ഡോക്ടറെ കണ്ടതിനെക്കുറിച്ച് ഇതുവരെ ഓർമയോട് പറഞ്ഞിട്ടില്ല.`);
+
+  if (intent === "list") {
+    const taking = record.medicines.filter((m) => m.status !== "stopped");
+    const stopped = record.medicines.filter((m) => m.status === "stopped");
+    const food = (k?: string | null) => (k === "before" ? "ഭക്ഷണത്തിന് മുമ്പ്" : k === "after" ? "ഭക്ഷണം കഴിഞ്ഞ്" : null);
+    const one = (m: (typeof taking)[number]) => [nm(m), m.dose, m.frequency, food(m.foodKind)].filter(Boolean).join(", ");
+    return say(
+      taking.length
+        ? `${who} ${taking.length} ഗുളിക കഴിക്കുന്നുണ്ട്: ${taking.map(one).join("; ")}.${stopped.length ? ` ${stopped.map(nm).join(", ")} നിർത്തി.` : ""}`
+        : `${who} ഇപ്പോൾ ഗുളികയൊന്നും കഴിക്കുന്നില്ല എന്നാണ് പറഞ്ഞത്.`,
+    );
+  }
+  if (intent === "nextVisit") {
+    const next = record.nextVisit ?? record.nextVisitRaw;
+    const tests = record.tests.length ? ` അതിനു മുമ്പ്: ${record.tests.join(", ")}.` : "";
+    return say(next ? `അടുത്ത തവണ ഡോക്ടറെ കാണേണ്ടത്: ${next}.${tests}` : `അടുത്ത തവണ എന്നാണ് എന്ന് ${who} പറഞ്ഞിട്ടില്ല.${tests}`);
+  }
+  if (intent === "changed") {
+    const moved = record.medicines.filter((m) => m.status !== "continued");
+    return say(moved.length ? `കഴിഞ്ഞ തവണ: ${moved.map((m) => `${nm(m)}, ${ST_ML[m.status] ?? m.status}`).join("; ")}.` : "ഡോക്ടർ ഒന്നും മാറ്റിയില്ല എന്നാണ് പറഞ്ഞത്.");
+  }
+  if (intent === "message") {
+    const w = newest.find((c) => messageOf(c));
+    const msg = w ? messageOf(w) : null;
+    return say(msg && w ? `${dayMl(w.startedAt)} ${time(w.startedAt)}ന് ${who} പറഞ്ഞു: “${msg}”.` : `${who} സന്ദേശം ഒന്നും പറഞ്ഞിട്ടില്ല.`);
+  }
+  if (intent === "questions") {
+    const qs = doctorNote(real).questions;
+    return say(qs.length ? `ഡോക്ടറോട് ചോദിക്കാൻ ${who} ചോദിച്ചത്: ${qs.map((q) => `“${q.text}”`).join("; ")}.` : `ഡോക്ടറോട് ചോദിക്കാൻ ${who} ഒന്നും ചോദിച്ചിട്ടില്ല.`);
+  }
+  if (intent === "warning") {
+    const w = newest.find((c) => c.checkin?.level === "now" || c.ask?.urgent || (c.kind === "visit" && c.familyNotified));
+    return say(w ? `ഉണ്ട്. ${dayMl(w.startedAt)} ${time(w.startedAt)}ന്: “${w.checkin?.said.join(" … ") ?? (w.ask ? "ചോദ്യങ്ങൾക്കിടയിൽ ഒരു അപകട സൂചന പറഞ്ഞു" : "എങ്ങനെയുണ്ടെന്ന് പറഞ്ഞു")}”. ഉടനെ വിളിക്കണം.` : "കഴിഞ്ഞ തവണ ഡോക്ടറെ കണ്ടതിനു ശേഷം അപകട സൂചനകൾ ഒന്നുമില്ല.");
+  }
+  if (intent === "lastCall") {
+    const c = newest[0];
+    return say(`അവസാന കോൾ ${dayMl(c.startedAt)} ${time(c.startedAt)}ന് ആയിരുന്നു.`);
+  }
+  return say(`${who}ക്ക് എങ്ങനെയുണ്ട്, ഗുളിക കഴിച്ചോ എന്നൊക്കെ എന്നോട് ചോദിക്കാം.`);
 }
