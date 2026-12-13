@@ -167,7 +167,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
             {/* Conversation */}
             <div ref={scrollRef} className="flex-1 space-y-3.5 overflow-y-auto px-[18px] py-5" aria-live="polite">
               {lines.length === 0 && !live && (
-                <div className="flex h-full flex-col items-center justify-center text-center">
+                <div className="flex min-h-full flex-col items-center justify-center text-center">
                   <Halo mode={haloMode} ringRef={haloRef} />
                   <p className="mt-8 max-w-[17rem] font-serif text-[1.25rem] leading-snug text-call-fg/90 italic">
                     {hasRecord
