@@ -28,6 +28,7 @@ const KIND_TITLE = {
   visit: "After the doctor visit",
   dose: "Dose reminder call",
   previsit: "Day-before-visit reminder",
+  checkin: "Daily check-in",
 } as const;
 
 /**
@@ -75,7 +76,7 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
       /* not remembered, still used */
     }
   };
-  const ringPhone = (kind: "visit" | "dose") => void startPhone(kind, patient.phone, lang);
+  const ringPhone = (kind: "visit" | "dose" | "checkin") => void startPhone(kind, patient.phone, lang);
   const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -397,10 +398,14 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
               </p>
             )}
             <div className="mt-4">
+              <FollowUp onClick={() => void start("checkin", { speak: mode === "voice", lang })} title="Daily check-in" sub="“How are you feeling today?” — she talks, Orma keeps it for the doctor" />
               <FollowUp onClick={() => void start("dose", { speak: mode === "voice", lang })} title="Dose reminder" sub="“Time for your tablet — have you taken it?”" />
               <FollowUp onClick={() => void start("previsit", { speak: mode === "voice", lang })} title="Day-before-visit call" sub="Reads out only what changed since the last visit" />
               {phoneReady && patient.phone && (
                 <FollowUp onClick={() => ringPhone("dose")} title="Dose reminder, on her real phone" sub={`Orma rings ${patient.phone} now`} />
+              )}
+              {phoneReady && patient.phone && (
+                <FollowUp onClick={() => ringPhone("checkin")} title="Daily check-in, on her real phone" sub={`Orma rings ${patient.phone} and asks how she is`} />
               )}
             </div>
           </div>

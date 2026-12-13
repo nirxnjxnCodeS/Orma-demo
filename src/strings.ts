@@ -56,6 +56,50 @@ export const STRINGS = {
     nextVisit: { en: "next visit", ml: "അടുത്ത തവണ", roman: "aduthha thavana" },
   },
 
+  // Daily check-in: Orma asks how she is and listens. It never says what the cause
+  // might be; it writes it down for the doctor, and tells the family about warning signs.
+  checkin: {
+    opening: {
+      en: "Hello. How are you feeling today?",
+      ml: "നമസ്കാരം. ഇന്ന് എങ്ങനെയുണ്ട്? സുഖമാണോ?",
+      roman: "Namaskaaram. Innu engane undu? Sukhamaano?",
+    },
+    anything: {
+      en: "Is anything bothering you at all, like pain, dizziness or tiredness?",
+      ml: "എന്തെങ്കിലും ബുദ്ധിമുട്ട് ഉണ്ടോ? വേദനയോ തലകറക്കമോ ക്ഷീണമോ?",
+      roman: "Enthenkilum buddhimuttu undo? Vedanayo thalakarakkamo ksheenamo?",
+    },
+    since: {
+      en: "Since when has it been there?",
+      ml: "ഇത് എപ്പോൾ മുതലാണ്?",
+      roman: "Ithu eppol muthalaanu?",
+    },
+    trend: {
+      en: "Compared with yesterday, is it better, the same, or worse?",
+      ml: "ഇന്നലത്തേക്കാൾ കൂടുതലാണോ, കുറവാണോ, അതോ അതുപോലെ തന്നെയാണോ?",
+      roman: "Innalathekkaal kooduthalaano, kuravaano, atho athupole thanneyaano?",
+    },
+    noted: {
+      en: "Okay, I've written it down. I'll make sure your doctor hears about it at your next visit.",
+      ml: "ശരി, ഞാൻ എഴുതിവെച്ചു. അടുത്ത തവണ ഡോക്ടറെ കാണുമ്പോൾ ഇത് ഡോക്ടറോട് പറയാം.",
+      roman: "Shari, njaan ezhuthivechu. Adutha thavana doctore kaanumbol ithu doctorodu parayaam.",
+    },
+    urgent: {
+      en: "I'm letting your family know right now. If it gets worse, call your doctor or 108 straight away.",
+      ml: "ഞാൻ ഇപ്പോൾ തന്നെ വീട്ടുകാരെ അറിയിക്കുന്നു. കൂടുതലായാൽ ഉടനെ ഡോക്ടറെയോ 108-ലോ വിളിക്കണം.",
+      roman: "Njaan ippol thanne veettukaare ariyikkunnu. Kooduthalaayaal udane doctoreyo 108-lo vilikkanam.",
+    },
+    glad: {
+      en: "Good to hear. I'll check on you again tomorrow.",
+      ml: "സന്തോഷം. നാളെ വീണ്ടും വിളിക്കാം.",
+      roman: "Santhosham. Naale veendum vilikkaam.",
+    },
+    close: {
+      en: "Take care. I'll call you again tomorrow.",
+      ml: "ശ്രദ്ധിക്കണേ. നാളെ വീണ്ടും വിളിക്കാം.",
+      roman: "Shraddhikkane. Naale veendum vilikkaam.",
+    },
+  },
   doseCall: {
     taken: { en: "taken", ml: "കഴിച്ചു", roman: "kazhichu" },
     later: { en: "later", ml: "പിന്നെ", roman: "pinne" },

@@ -9,6 +9,8 @@ import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, t
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
+import { runCheckinFlow } from "./flows";
+import type { CheckIn } from "./checkin";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
@@ -50,10 +52,21 @@ const EN_HINTS: Record<string, string> = {
   utterance: "Two white tablets twice a day after food. Stop the pink tablet. Come back next month.",
   whichTablets: "One white tablet in the morning.",
   medicine: "Twice a day",
+  "checkin-open": "I've been feeling dizzy since yesterday",
+  "checkin-more": "No, nothing",
+  "checkin-since": "Since yesterday",
+  "checkin-trend": "A bit worse",
   food: "After food",
   nextVisit: "Next month",
   anythingElse: "No, that's all",
   dose: "Yes, I took it / Later",
+};
+/** The scripted check-in: dizzy since yesterday, a little worse. */
+const DEMO_CHECKIN: Record<string, string> = {
+  "checkin-open": "തലകറക്കം ഉണ്ട്, ഇന്നലെ മുതൽ",
+  "checkin-more": "ഒന്നുമില്ല",
+  "checkin-since": "ഇന്നലെ മുതൽ",
+  "checkin-trend": "കുറച്ച് കൂടുതലാണ്",
 };
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -136,6 +149,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         // ambiguous one.
         return createBrowserIO(onSubtitle, onHeard, (key): Spoken | null => {
           if (key === "utterance") return followUp ? STRINGS.demo.seedTranscriptFollowUp : STRINGS.demo.seedTranscript;
+          if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ? { ml: DEMO_CHECKIN[key], en: EN_HINTS[key] } : null;
           if (key.startsWith("dose")) {
             const { taken, later } = STRINGS.doseCall;
             return { ml: `${taken.ml} / ${later.ml}`, en: `${taken.en} / ${later.en}` };
@@ -154,6 +168,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         if (key.startsWith("dose")) {
           return DEMO_DOSE_ANSWERS[Math.min(attempt, DEMO_DOSE_ANSWERS.length - 1)];
         }
+        if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ?? "";
         void current;
         return demoAnswer(key, attempt, followUp ? DEMO_ANSWERS_FOLLOW_UP : DEMO_ANSWERS);
       }, hooks);
@@ -490,6 +505,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         setSheetOpen(false);
         setFamilyNotified(false);
       }
+      if (nextKind === "checkin") setFamilyNotified(false);
 
       // Live only when the server says a key is present. Otherwise demo, which
       // is the whole point: the prototype must run with nothing configured.
@@ -522,6 +538,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       let finalRecord: VisitRecord = record;
       let notified = false;
+      let checkin: CheckIn | undefined;
       if (nextKind === "visit") {
         const lastVisit = [...loadCalls()].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0);
         finalRecord = await runVisit(io, lastVisit?.record ?? null);
@@ -533,6 +550,10 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         const out = await runDoseCall(io, record);
         finalRecord = out.record;
         notified = out.notified;
+      } else if (nextKind === "checkin") {
+        checkin = await runCheckinFlow(io, { onPhase: setPhase });
+        notified = checkin.urgent;
+        if (notified) setFamilyNotified(true);
       } else finalRecord = await runPreVisitCall(io, record);
 
       // Every call leaves a log behind for the family dashboard.
@@ -547,6 +568,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           familyNotified: notified,
           mode: callMode,
           endedEarly: endedEarlyRef.current,
+          checkin,
         });
       }
     },

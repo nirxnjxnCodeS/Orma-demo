@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const base = publicBase();
   if (!base) return Response.json({ ok: false, error: "Set PUBLIC_URL in .env to your tunnel address, then restart." });
   const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string; lang?: string };
-  const kind: CallKind = body.kind === "dose" ? "dose" : "visit";
+  const kind: CallKind = body.kind === "dose" ? "dose" : body.kind === "checkin" ? "checkin" : "visit";
   const to = (body.to ?? "").trim();
   if (!to) return Response.json({ ok: false, error: "Add the patient's phone number first (Family dashboard → Edit)." });
 

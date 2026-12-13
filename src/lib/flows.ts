@@ -15,6 +15,7 @@ import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
+import { buildCheckIn, checkinSymptoms, readSince, type CheckIn } from "./checkin";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import type { CallIO } from "./io";
@@ -253,4 +254,48 @@ export async function runDoseFlow(
   await io.say(STRINGS.confirm.goodbye);
   hooks.onPhase?.("SUMMARY");
   return { record: next, notified: laters >= 2 };
+}
+
+
+/**
+ * The daily check-in. "How are you today?", then, if she names something:
+ * since when, and better or worse than yesterday. Orma writes it down for the
+ * doctor and never says what the cause might be. A warning sign (chest pain,
+ * a fall, breathlessness, fainting, bleeding) is passed to the family at once.
+ */
+export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise<CheckIn> {
+  hooks.onPhase?.("CONFIRMING");
+  const answers: string[] = [];
+  const ask = async (line: { ml: string; en: string }, key: string) => {
+    await io.say(line);
+    let a = await io.listen(key, 0);
+    for (let again = 0; again < 2 && isRepeatRequest(a); again += 1) {
+      await io.say(line);
+      a = await io.listen(key, 0);
+    }
+    if (!a.trim()) {
+      await io.say(STRINGS.confirm.didntCatch);
+      a = await io.listen(key, 1);
+    }
+    if (a.trim()) answers.push(a);
+    return a;
+  };
+
+  const first = await ask(STRINGS.checkin.opening, "checkin-open");
+  let found = checkinSymptoms(first);
+  // "I'm okay" but not a clear no: one gentle, specific question.
+  if (found.length === 0 && first.trim()) {
+    const more = await ask(STRINGS.checkin.anything, "checkin-more");
+    found = checkinSymptoms(more);
+  }
+  if (found.length > 0) {
+    if (!readSince(answers.join(" "))) await ask(STRINGS.checkin.since, "checkin-since");
+    await ask(STRINGS.checkin.trend, "checkin-trend");
+  }
+  const checkin = buildCheckIn(answers);
+  if (checkin.urgent) await io.say(STRINGS.checkin.urgent);
+  else if (checkin.symptoms.length > 0) await io.say(STRINGS.checkin.noted);
+  await io.say(checkin.symptoms.length === 0 ? STRINGS.checkin.glad : STRINGS.checkin.close);
+  hooks.onPhase?.("SUMMARY");
+  return checkin;
 }

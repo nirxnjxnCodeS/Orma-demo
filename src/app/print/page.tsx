@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_PATIENT, loadCalls, loadPatient, type CallLog, type Patient } from "@/lib/history";
 import { amountOf, compareVisits } from "@/lib/changes";
+import { doctorNote } from "@/lib/checkin";
 import { En } from "@/components/Said";
 import { StatusWord } from "@/components/Ink";
 import { Icon } from "@/components/Icon";
@@ -138,6 +139,48 @@ export default function PrintPage() {
                 </ul>
               </section>
             )}
+
+            {(() => {
+              const note = doctorNote(calls);
+              const days = note.days.filter((d) => d.symptoms.length > 0 || d.doses.missed > 0);
+              if (days.length === 0 && note.patterns.length === 0) return null;
+              return (
+                <section className="mt-8 border-t border-rule pt-5">
+                  <h2 className="font-serif text-[1.4rem] font-semibold">Since the last visit: what she told Orma</h2>
+                  <p className="text-[0.85rem] text-ink-2">From daily check-in calls and dose reminders. Her words, by day. No interpretation.</p>
+                  {note.patterns.length > 0 && (
+                    <ul className="mt-3 list-disc space-y-1 pl-5 text-[0.98rem]">
+                      {note.patterns.map((p, i) => <li key={i}>{p}</li>)}
+                      {note.changedAtLastVisit.length > 0 && (
+                        <li>
+                          Changed at the last visit: <En text={note.changedAtLastVisit.join(", ")} />.
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                  <table className="mt-4 w-full border-collapse text-left text-[0.95rem]">
+                    <thead>
+                      <tr className="border-b border-ink text-[0.8rem] text-ink-2">
+                        <th className="py-1.5 pr-4 font-normal">Day</th>
+                        <th className="py-1.5 pr-4 font-normal">Reported</th>
+                        <th className="py-1.5 pr-4 font-normal">Her words</th>
+                        <th className="py-1.5 font-normal">Doses</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {days.map((d) => (
+                        <tr key={d.day} className="border-b border-rule align-top">
+                          <td className="py-2 pr-4 whitespace-nowrap">{d.day}</td>
+                          <td className={`py-2 pr-4 font-semibold ${d.urgent ? "text-st-stopped" : ""}`}>{d.symptoms.join(", ") || "—"}</td>
+                          <td lang="ml" className="py-2 pr-4 text-ink-2">{d.said.join(" … ") || "—"}</td>
+                          <td className="py-2 whitespace-nowrap">{d.doses.missed > 0 ? `${d.doses.missed} missed` : d.doses.taken > 0 ? `${d.doses.taken} taken` : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              );
+            })()}
 
             <section className="mt-8 grid grid-cols-2 gap-8 border-t border-rule pt-5">
               <div>
