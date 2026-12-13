@@ -15,7 +15,7 @@ import { En, Said } from "./Said";
 import { Icon } from "./Icon";
 import { normalizeMl } from "@/lib/malayalam";
 import { useEnglish } from "@/lib/useEnglish";
-import { canSpeakInBrowser, type CallLang } from "@/lib/io";
+import { canSpeakInBrowser, finishTurn, type CallLang } from "@/lib/io";
 import { syncPhoneCalls } from "@/lib/phoneSync";
 
 const MODE_TITLE = {
@@ -207,11 +207,20 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                   <Icon name="mic" size={20} className="mx-auto mb-1.5 text-halo" />
                   <p lang="ml" className="text-[1.05rem] text-call-fg">{STRINGS.call.listening.ml}</p>
                   <p className="text-[0.85rem] text-call-dim">
-                    {mode === "voice" ? "Speak in Malayalam, then pause" : mode === "phone" ? "Recording her answer on the phone" : "Speak now, then pause for four seconds"}
+                    {mode === "voice" ? "Speak in Malayalam, then pause" : mode === "phone" ? "Recording her answer on the phone" : "Speak now, then pause, or tap Done speaking"}
                   </p>
                   <div className="mx-auto mt-2.5 h-1.5 w-40 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                     <div className="mic-bar h-full rounded-full bg-halo" />
                   </div>
+                  {mode === "live" && (
+                    <button
+                      type="button"
+                      onClick={() => finishTurn()}
+                      className="mt-3 cursor-pointer rounded-full border border-halo/60 px-4 py-1.5 text-[0.85rem] font-semibold text-call-fg hover:bg-halo/15"
+                    >
+                      Done speaking
+                    </button>
+                  )}
                   {mode === "voice" && interim && (
                     <p lang="ml" className="mt-3 text-[1rem] leading-relaxed text-call-fg">{interim}</p>
                   )}

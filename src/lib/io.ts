@@ -138,7 +138,10 @@ export function createLiveIO(
 
   async function ensureMic() {
     if (stream) return;
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // The browser's own noise suppression helps a lot in a crowded room.
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
     context = new AudioContext();
     // Created after awaits, so the browser may start it suspended: then the
     // level reads flat and every turn looks like silence.
@@ -188,7 +191,7 @@ export function createLiveIO(
         void audio.play().catch(() => resolve());
       });
     },
-    async listen() {
+    async listen(key?: string) {
       if (cancelled) return "";
       onSubtitle(null);
       try {
@@ -220,14 +223,31 @@ export function createLiveIO(
       const ambient = samples.reduce((a, b) => a + b, 0) / Math.max(1, samples.length);
       const threshold = Math.max(0.02, ambient * 1.8);
 
+      // Open questions ("what did the doctor say?") get long pauses and up to
+      // 27 s (Saarika's limit is 30). A short answer ("twice a day") ends sooner.
+      const open = !key || OPEN_KEYS.some((k) => key.startsWith(k));
+      const quietFor = open ? 4000 : 2500;
+      const hardStop = Date.now() + (open ? 27000 : 12000);
       let lastVoice = Date.now();
-      // Saarika's REST limit is 30 s of audio; stop a little before it.
-      const hardStop = Date.now() + 27000;
-      while (Date.now() < hardStop && !cancelled) {
-        if (rms() > threshold) lastVoice = Date.now();
-        if (Date.now() - lastVoice > 4000) break;
+      let peak = 0;
+      let spoke = false;
+      endTurnNow = false;
+      while (Date.now() < hardStop && !cancelled && !endTurnNow) {
+        const level = rms();
+        // Once she has spoken, chatter well below her own voice counts as
+        // quiet: in a crowded room the room never goes silent.
+        const bar = spoke ? Math.max(threshold, peak * 0.35) : threshold;
+        if (level > bar) {
+          lastVoice = Date.now();
+          if (level > threshold) {
+            spoke = true;
+            peak = Math.max(peak, level);
+          }
+        }
+        if (Date.now() - lastVoice > quietFor) break;
         await wait(80);
       }
+      endTurnNow = false;
 
       recorder.stop();
       await new Promise<void>((r) => {
@@ -283,6 +303,14 @@ export function createLiveIO(
       context = null;
     },
   };
+}
+
+/** Keys whose answers are long and open: a longer pause before the turn ends. */
+const OPEN_KEYS = ["utterance", "whichTablets", "anythingElse", "checkin-open", "ask-", "family-message"];
+let endTurnNow = false;
+/** "Done speaking": the person on the call ends their turn now (live calls). */
+export function finishTurn() {
+  endTurnNow = true;
 }
 
 /* ── VOICE: the browser listens ─────────────────────────────────────────── */
