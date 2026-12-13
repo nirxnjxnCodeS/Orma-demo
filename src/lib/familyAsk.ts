@@ -119,7 +119,7 @@ function answerOne(intent: FamilyIntent, calls: CallLog[], patient: Patient, now
 
   if (intent === "thanks") return "You're welcome.";
   if (intent === "medical") return `I can't answer that. Orma doesn't give medical advice, so please ask ${who}'s doctor. Her own questions for the doctor are on the printout.`;
-  if (intent === "help") return `You can ask me how ${who} is, whether she took her tablets today, what she's taking, when her next visit is, what the doctor changed, or if she left you a message.`;
+  if (intent === "help") return `I can only tell you about ${who}: how she is, whether she took her tablets today, what she's taking, her next visit, what the doctor changed, or a message from her.`;
   if (real.length === 0) return `There's nothing from ${who} yet. Once she talks to Orma, I can tell you how she is.`;
 
   if (intent === "howIs") {

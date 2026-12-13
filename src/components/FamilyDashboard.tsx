@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   clearCalls,
   loadCalls,
@@ -479,8 +479,48 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     void speak(out.text);
   };
 
+  // Keeps listening while they speak; the words show in the box as they come.
+  // Sends after about 2 s with no new words, or when the mic is tapped again.
+  const recRef = useRef<{ stop: () => void } | null>(null);
+  const finalRef = useRef("");
+  const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sentRef = useRef(false);
+
+  const finish = () => {
+    if (idleRef.current) clearTimeout(idleRef.current);
+    idleRef.current = null;
+    try {
+      recRef.current?.stop();
+    } catch {
+      /* already stopped */
+    }
+    recRef.current = null;
+    setListening(false);
+    const text = finalRef.current.trim();
+    finalRef.current = "";
+    if (text && !sentRef.current) {
+      sentRef.current = true;
+      ask(text);
+    }
+  };
+
   const listen = () => {
-    type Rec = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onerror: (e: { error: string }) => void; onend: () => void; start: () => void };
+    if (listening) {
+      finish();
+      return;
+    }
+    type Result = { isFinal: boolean; 0: { transcript: string } };
+    type Rec = {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: (e: { resultIndex: number; results: ArrayLike<Result> }) => void;
+      onerror: (e: { error: string }) => void;
+      onend: () => void;
+      start: () => void;
+      stop: () => void;
+    };
     const W = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
     const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
     if (!Ctor) {
@@ -489,14 +529,35 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     }
     const rec = new Ctor();
     rec.lang = micLang;
-    rec.interimResults = false;
+    rec.continuous = true;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.onresult = (e) => ask(e.results[0]?.[0]?.transcript ?? "");
-    rec.onerror = (e) => setMicProblem(e.error === "not-allowed" ? "Microphone is blocked for this page. Allow it, or type the question." : "Didn't catch that. Try again, or type it.");
-    rec.onend = () => setListening(false);
+    finalRef.current = "";
+    sentRef.current = false;
+    rec.onresult = (e) => {
+      let text = "";
+      for (let i = 0; i < e.results.length; i += 1) text += `${e.results[i][0].transcript} `;
+      finalRef.current = text.replace(/\s+/g, " ").trim();
+      setQ(finalRef.current);
+      if (idleRef.current) clearTimeout(idleRef.current);
+      idleRef.current = setTimeout(finish, 2000);
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech") setMicProblem("Didn't hear anything. Tap the mic and speak, or type the question.");
+      else if (e.error === "not-allowed") setMicProblem("Microphone is blocked for this page. Allow it, or type the question.");
+      else if (e.error !== "aborted") setMicProblem("Didn't catch that. Try again, or type it.");
+    };
+    // Chrome can end the session on its own; send whatever was heard.
+    rec.onend = () => {
+      if (recRef.current) finish();
+    };
     setMicProblem(null);
+    setQ("");
     setListening(true);
+    recRef.current = rec;
     rec.start();
+    // Nothing at all for 8 s: stop listening.
+    idleRef.current = setTimeout(finish, 8000);
   };
 
   const examples =
@@ -587,7 +648,7 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
           <button
             type="button"
             onClick={listen}
-            aria-label="Ask by voice"
+            aria-label={listening ? "Stop and send" : "Ask by voice"}
             className={`relative grid size-12 shrink-0 cursor-pointer place-items-center rounded-full transition-colors duration-300 ${listening ? "bg-st-stopped text-white" : "bg-ink text-paper hover:bg-ink/85"}`}
           >
             {listening && (
@@ -621,6 +682,7 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
             </button>
           ))}
         </div>
+        {listening && <p className="px-6 pb-4 text-[0.85rem] text-ink-3">Listening… speak your whole question. It sends when you pause, or tap the mic.</p>}
         {micProblem && <p className="px-6 pb-4 text-[0.9rem] text-st-stopped">{micProblem}</p>}
       </div>
     </section>
