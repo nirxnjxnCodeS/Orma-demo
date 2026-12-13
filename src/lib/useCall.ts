@@ -85,6 +85,14 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
   const [subtitle, setSubtitle] = useState<Spoken | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [record, setRecord] = useState<VisitRecord>(emptyRecord);
+  // Her last visit, from the saved calls: the reminder, check-in and Ask
+  // buttons stay available after a page reload or a trip to the dashboard.
+  const lastVisitRecord = (): VisitRecord | null =>
+    [...loadCalls()].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0)?.record ?? null;
+  useEffect(() => {
+    const last = lastVisitRecord();
+    if (last) setRecord((r) => (r.medicines.length ? r : last));
+  }, []);
   const [askingId, setAskingId] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -587,7 +595,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         if (notified) setFamilyNotified(true);
       }
       else if (nextKind === "dose") {
-        const out = await runDoseCall(io, record);
+        const out = await runDoseCall(io, record.medicines.length ? record : (lastVisitRecord() ?? record));
         finalRecord = out.record;
         notified = out.notified;
       } else if (nextKind === "ask") {
@@ -604,7 +612,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         checkin = await runCheckinFlow(io, { onPhase: setPhase });
         notified = checkin.level === "now" || checkin.level === "today";
         if (notified) setFamilyNotified(true);
-      } else finalRecord = await runPreVisitCall(io, record);
+      } else finalRecord = await runPreVisitCall(io, record.medicines.length ? record : (lastVisitRecord() ?? record));
 
       // Every call leaves a log behind for the family dashboard.
       if (linesRef.current.length > 0) {
