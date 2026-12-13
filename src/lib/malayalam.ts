@@ -12,7 +12,7 @@
 /** Head nouns that mark a token group as a medicine. */
 /** Stems, not whole words: Malayalam suffixes attach directly ("ഗുളികയും"). */
 export const MEDICINE_HEADS = [
-  "ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ",
+  "ഗുളിക", "ക്യാപ്സ്യൂൾ", "മരുന്ന", "tablet", "capsule", "pill", "ടാബ്ലെറ്റ", "ടാബ്‌ലെറ്റ",
   // Not every medicine is a tablet (test phrases, 12 Dec 2026).
   "സിറപ്പ", "സിറപ്", "ഇഞ്ചക്ഷൻ", "ഇൻജക്ഷൻ", "ഇൻസുലിൻ", "syrup", "injection", "insulin",
   "തുള്ളിമരുന്ന", "medicine", "ആന്റിബയോട്ടിക", "antibiotic",
