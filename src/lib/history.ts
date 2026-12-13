@@ -85,7 +85,13 @@ export const loadCalls = (): CallLog[] => read<CallLog[]>(CALLS_KEY, []);
 /** Saving the same call twice (a polled result landing twice) keeps one copy (audit M6). */
 export const saveCall = (log: CallLog) =>
   write(CALLS_KEY, [...loadCalls().filter((c) => !log.id || c.id !== log.id), log]);
-export const clearCalls = () => write(CALLS_KEY, []);
+/** When the history was last cleared: phone calls the server still holds from before stay gone. */
+export const CLEARED_KEY = "orma.clearedAt.v1";
+export const clearedAt = (): number => read<number>(CLEARED_KEY, 0);
+export const clearCalls = () => {
+  write(CLEARED_KEY, Date.now());
+  write(CALLS_KEY, []);
+};
 
 export const loadPatient = (): Patient => ({ ...DEFAULT_PATIENT, ...read<Partial<Patient>>(PATIENT_KEY, {}) });
 export const PATIENT_EVENT = "orma-patient";
