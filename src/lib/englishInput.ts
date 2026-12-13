@@ -66,16 +66,23 @@ const TIME_OF_DAY = ["morning", "afternoon", "noon", "evening", "night", "bedtim
 const SENTINEL = ","; // commas are tokens, so a list stays a list
 void SENTINEL;
 const SPAN_UNITS = ["day", "days", "week", "weeks", "month", "months"];
+const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth", "twenty-first", "twenty-fifth", "thirtieth"];
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
 /** Lower-case words; keeps digits and "x-ray", "1/2". */
 export function tokenizeEn(text: string): string[] {
-  return text
+  const tokens = text
     .toLowerCase()
+    // Speech recognition slips: "tablet's evening", "tab let", "green table".
+    .replace(/\b(tablet|pill|capsule|tablets|pills|capsules)'s\b/g, "$1")
+    .replace(/\btab let\b/g, "tablet")
+    .replace(new RegExp(`\\b(${["white", "pink", "yellow", "red", "blue", "green", "orange", "brown", "black", "purple"].join("|")}) (table|tab)\\b`, "g"), "$1 tablet")
     .replace(/,/g, " , ")
     .replace(/[^a-z0-9/'\-, ]+/g, " ")
     .split(/\s+/)
     .filter(Boolean);
+  // "the tablet tablet": a word said twice is one word.
+  return tokens.filter((t, i) => !(i > 0 && t === tokens[i - 1] && HEADS.includes(t)));
 }
 
 /** True when the words are mostly English letters (no Malayalam script). */
@@ -157,9 +164,9 @@ function findStatusEn(tokens: string[]): Medicine["status"] {
   const text = ` ${tokens.join(" ")} `;
   // "Don't stop the pink tablet", "he didn't say to stop": still taking it.
   if (/ (not|don't|dont|didn't|didnt|never|no need to) ([a-z']+ ){0,3}(stop|discontinue)/.test(text)) return "continued";
-  if (/ (stop|stopped|discontinue|discontinued|no more|don't take|do not take) /.test(text)) return "stopped";
+  if (/ (stop|stopped|discontinue|discontinued|no more|don't take|do not take|not needed|no longer|don't need|dont need|no need) /.test(text)) return "stopped";
   if (saysNoChange(text)) return "continued";
-  if (/ (reduce|reduced|increase|increased|change|changed|halve|halved) /.test(text)) return "changed";
+  if (/ (reduce|reduced|increase|increased|change|changed|halve|halved|cut down|cut|doubled|double|made half|made it|lowered|raised|now it is|now it's|now) /.test(text)) return "changed";
   if (/ (continue|continues|continued|continuing|same as before|as before|same|keep|keep taking) /.test(text)) return "continued";
   return "new";
 }
@@ -178,19 +185,36 @@ export function findNextVisitEn(tokens: string[]): string | null {
       if (span.length <= 4) return span.join(" ");
     }
     if (t === "on" && WEEKDAYS.includes(tokens[i + 1])) return `on ${tokens[i + 1]}`;
-    if (t === "tomorrow") return "tomorrow";
+    // "on the fifteenth", "on the first of next month", "on the 20th".
+    if (t === "on" && tokens[i + 1] === "the" && (ORDINALS.includes(tokens[i + 2]) || /^\d{1,2}(st|nd|rd|th)?$/.test(tokens[i + 2] ?? ""))) {
+      const tail = tokens[i + 3] === "of" && tokens[i + 4] === "next" && tokens[i + 5] === "month" ? " of next month" : "";
+      return `on the ${tokens[i + 2]}${tail}`;
+    }
+    // "after the test results", "after the reports".
+    if (t === "after" && tokens[i + 1] === "the" && /^(test|results?|reports?)$/.test(tokens[i + 2] ?? "")) {
+      return tokens.slice(i, i + (tokens[i + 3] && /^(results?|reports?)$/.test(tokens[i + 3]) ? 4 : 3)).join(" ");
+    }
+    // "tomorrow" is a visit only with a visit word: "can you call tomorrow?" is not.
+    if (t === "tomorrow" && tokens.some((w) => /^(come|coming|back|visit|see|review|checkup|appointment|doctor)$/.test(w))) return "tomorrow";
   }
   return null;
 }
 
-function findTestEn(tokens: string[]): string | null {
-  const i = tokens.findIndex((t) => t === "test" || t === "tests" || t === "scan");
-  if (i !== -1) {
-    const before = tokens[i - 1];
-    return before && !DETERMINERS.includes(before) && !STOP.has(before) ? `${before} ${tokens[i]}` : tokens[i];
-  }
-  const named = tokens.find((t) => ["ecg", "x-ray", "xray", "ultrasound", "echo", "mri"].includes(t));
-  return named ?? null;
+/** Every test she names: "a urine test and a cholesterol test", "an echo and an ultrasound". */
+function findTestsEn(tokens: string[]): string[] {
+  const out: string[] = [];
+  tokens.forEach((t, i) => {
+    if ((t === "test" || t === "tests" || t === "scan") && !/^(results?|reports?)$/.test(tokens[i + 1] ?? "")) {
+      const before = tokens[i - 1];
+      const two = tokens[i - 2];
+      // "fasting sugar test", "HbA1c test", "blood test".
+      if (before && !DETERMINERS.includes(before) && !STOP.has(before) && before !== "and") {
+        out.push(two && /^(fasting|full|complete|lipid)$/.test(two) ? `${two} ${before} ${t}` : `${before} ${t}`);
+      } else if (t === "scan") out.push("scan");
+    }
+    if (["ecg", "x-ray", "xray", "ultrasound", "echo", "mri", "ct"].includes(t) && tokens[i + 1] !== "test") out.push(t === "xray" ? "x-ray" : t);
+  });
+  return [...new Set(out)];
 }
 
 /**
@@ -233,12 +257,16 @@ function segmentsEn(tokens: string[], named: Set<number> = new Set()): string[][
 
 /** Brand names found by "take X" in the current sentence. */
 const brandAt = new Set<string>();
+/** "the pressure one", "the one for sugar": her description, used as the name. */
+const describedAt = new Set<string>();
 const COMMON = new Set(["the", "a", "an", "my", "it", "this", "that", "one", "two", "all", "any", "same", "medicine", "tablet", "tablets", "rest", "care", "food", "water", "more", "them", "these", "those"]);
 function isBrand(t: string | undefined): boolean {
   return t !== undefined && /^[a-z]{3,}$/.test(t) && !COMMON.has(t) && !STOP.has(t) && !HEADS.includes(t) && !TIME_OF_DAY.includes(t) && !(t in NUMBERS) && !DETERMINERS.includes(t) && !ALL_OF_THEM.includes(t);
 }
 
 function nameAndDose(tokens: string[]): { name: string; dose: string | null; ambiguous: boolean } | null {
+  const described = [...describedAt].find((d) => tokens.join(" ").includes(d));
+  if (described) return { name: `the ${described}`, dose: null, ambiguous: false };
   const brand = tokens.findIndex((t) => brandAt.has(t));
   if (brand !== -1) {
     const count = tokens[brand - 1];
@@ -292,18 +320,30 @@ function nameAndDose(tokens: string[]): { name: string; dose: string | null; amb
 
 export function extractEnglish(transcript: string): VisitRecord {
   brandAt.clear();
+  describedAt.clear();
   const record: VisitRecord = { ...emptyRecord, medicines: [], tests: [], dominantLanguage: "en" };
   let index = 0;
   for (const sentence of sentencesEn(transcript)) {
     const tokens = tokenizeEn(sentence);
 
-    const test = findTestEn(tokens);
-    if (test && !record.tests.includes(test)) record.tests.push(test);
+    const tests = findTestsEn(tokens);
+    for (const test of tests) if (!record.tests.includes(test)) record.tests.push(test);
+    const test = tests[0] ?? null;
     const next = findNextVisitEn(tokens);
     if (next) record.nextVisitRaw = next;
 
     if (mentionsSymptom(sentence)) (record.mentions ??= []).push(sentence.trim());
     let segs = segmentsEn(tokens, namedAt(tokens));
+    // "The pressure one, evening", "the one for sugar", "the bitter one", "the one in
+    // the strip", "the one I take for pain": her description is the name.
+    if (segs.length === 0) {
+      const m = sentence.toLowerCase().match(/\bthe ((?:[a-z]+ ){0,2}one(?: (?:for|in|i take for|i take|that|from|with)(?: my| the| a)? [a-z]+(?: [a-z]+)?)?)\b/);
+      const desc = m?.[1].replace(/\s+(at \w+|in the (morning|afternoon|evening)|after (lunch|food|dinner|breakfast|meals?)|before \w+|twice|once|daily|every|morning|evening|night|noon|bedtime)\b.*$/, "").trim();
+      if (desc && !/^(one|this one|that one|no one|any one|each one|every one|same one)$/.test(desc) && !/^(\d+|two|three|four) /.test(desc)) {
+        describedAt.add(desc);
+        segs = [tokens];
+      }
+    }
     // "Take Crocin twice a day": no tablet word, but a name right after "take"
     // with a frequency, food or time word in the sentence. Kept as she said it.
     if (segs.length === 0) {
@@ -347,6 +387,17 @@ export function extractEnglish(transcript: string): VisitRecord {
         foodReasks: 0,
       };
       if (status === "changed") medicine.previousDose = null;
+      // "was night, now it is morning", "was one, now half": the new one is what she takes.
+      const nowAt = seg.lastIndexOf("now");
+      if (status === "changed" && nowAt !== -1) {
+        const after = seg.slice(nowAt + 1);
+        const before = seg.slice(0, nowAt);
+        medicine.frequency = findFrequencyEn(after) ?? medicine.frequency;
+        const half = after.find((t) => isHalf(t));
+        const n = after.find((t) => isNumber(t));
+        if (half || n) medicine.dose = half ? "half" : n!;
+        medicine.previousDose = findFrequencyEn(before) ?? before.find((t) => isNumber(t) || isHalf(t)) ?? null;
+      }
       if (read.ambiguous && status !== "stopped") medicine.ambiguity = "count_or_frequency";
       // "when fever comes", "once a week": not a daily tablet.
       const when = whenKind(seg.join(" "));

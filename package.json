@@ -15,7 +15,8 @@
     "test:audit": "tsx scripts/test-audit.mts",
     "test:english": "tsx scripts/test-english.mts",
     "test:checkin": "tsx scripts/test-checkin.mts",
-    "test:symptoms": "tsx scripts/test-symptoms.mts"
+    "test:symptoms": "tsx scripts/test-symptoms.mts",
+    "test:english-phrases": "tsx scripts/test-english-phrases.ts"
   },
   "dependencies": {
     "next": "^16.4.6",
