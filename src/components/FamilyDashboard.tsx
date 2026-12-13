@@ -241,7 +241,7 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
 
           <NoteRecorder who={patient.callsThem} from={patient.viewer} />
 
-          <div className="mt-20 grid gap-16 lg:grid-cols-2 lg:gap-[72px]">
+          <div className="mt-16 grid gap-16 border-t border-rule pt-12 lg:grid-cols-2 lg:gap-[72px]">
             <section>
               <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Medicines</h2>
               <p className="mt-1 text-[0.95rem] text-ink-2">
@@ -436,17 +436,24 @@ function Hero({
  */
 function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient }) {
   const [q, setQ] = useState("");
-  const [a, setA] = useState<string | null>(null);
+  const [thread, setThread] = useState<Array<{ id: number; q: string; a: string }>>([]);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [micProblem, setMicProblem] = useState<string | null>(null);
+  const [micLang, setMicLang] = useState<"en-IN" | "ml-IN">("en-IN");
   const who = patient.callsThem;
 
   const speak = async (text: string) => {
+    const lang = /[\u0D00-\u0D7F]/.test(text) ? "ml" : "en";
+    setSpeaking(true);
     try {
-      const res = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang: "en" }) });
+      const res = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang }) });
       const data = (await res.json()) as { audio?: string | null };
       if (data.audio) {
-        await new Audio(`data:audio/mp3;base64,${data.audio}`).play().catch(() => {});
+        const audio = new Audio(`data:audio/mp3;base64,${data.audio}`);
+        audio.onended = () => setSpeaking(false);
+        audio.onerror = () => setSpeaking(false);
+        await audio.play().catch(() => setSpeaking(false));
         return;
       }
     } catch {
@@ -454,11 +461,12 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     }
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-IN";
+      u.lang = lang === "ml" ? "ml-IN" : "en-IN";
+      u.onend = () => setSpeaking(false);
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     } catch {
-      /* no voice available: the answer is on screen */
+      setSpeaking(false); // no voice available: the answer is on screen
     }
   };
 
@@ -466,8 +474,8 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     const text = question.trim();
     if (!text) return;
     const out = familyAnswer(text, loadCallsSafe(calls), patient, new Date());
-    setQ(text);
-    setA(out.text);
+    setThread((t) => [...t.slice(-3), { id: Date.now(), q: text, a: out.text }]);
+    setQ("");
     void speak(out.text);
   };
 
@@ -480,7 +488,7 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
       return;
     }
     const rec = new Ctor();
-    rec.lang = "en-IN";
+    rec.lang = micLang;
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (e) => ask(e.results[0]?.[0]?.transcript ?? "");
@@ -491,49 +499,130 @@ function AskAboutHer({ calls, patient }: { calls: CallLog[]; patient: Patient })
     rec.start();
   };
 
-  const examples = [`How is ${who} today?`, "Did she take her tablets?", "Any message from her?", "When is her next visit?"];
+  const examples =
+    micLang === "ml-IN"
+      ? [`${who}ക്ക് എങ്ങനെയുണ്ട്?`, "ഇന്ന് ഗുളിക കഴിച്ചോ?", "എന്തെങ്കിലും പറഞ്ഞോ?", "ഏതൊക്കെ ഗുളികയാണ്?"]
+      : [`How is ${who} today?`, "Did she take her tablets?", "Any message from her?", "What tablets is she taking?"];
+
   return (
-    <section className="mt-16 max-w-4xl">
-      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Ask about {who}</h2>
-      <p className="mt-1 text-[0.95rem] text-ink-2">Speak or type. Orma answers out loud from what {who} told it. It doesn&apos;t give medical advice.</p>
-      <form
-        className="mt-4 flex flex-wrap items-center gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(q);
-        }}
-      >
-        <button
-          type="button"
-          onClick={listen}
-          aria-label="Ask by voice"
-          className={`grid size-12 shrink-0 cursor-pointer place-items-center rounded-full ${listening ? "animate-pulse bg-st-stopped text-white" : "bg-ink text-paper"}`}
-        >
-          <Icon name="mic" size={20} />
-        </button>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={listening ? "Listening…" : `How is ${who} today?`}
-          className="min-w-[14rem] flex-1 rounded-full border border-rule bg-white px-5 py-3 text-[1rem] text-ink outline-none focus:border-ink"
-        />
-        <button type="submit" className="cursor-pointer rounded-full bg-ink px-5 py-3 font-bold text-paper">Ask</button>
-      </form>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {examples.map((ex) => (
-          <button key={ex} type="button" onClick={() => ask(ex)} className="cursor-pointer rounded-full border border-rule px-3 py-1 text-[0.85rem] text-ink-2 hover:border-ink hover:text-ink">
-            {ex}
-          </button>
-        ))}
-      </div>
-      {micProblem && <p className="mt-2 text-[0.9rem] text-st-stopped">{micProblem}</p>}
-      {a && (
-        <div className="animate-rise mt-4 rounded-2xl border border-rule bg-wash/60 p-5" role="status" aria-live="polite">
-          <p className="text-[0.85rem] text-ink-3">You asked: “{q}”</p>
-          <p className="mt-1 font-serif text-[1.3rem] leading-snug text-ink">{a}</p>
-          <button type="button" onClick={() => void speak(a)} className="mt-2 cursor-pointer text-[0.85rem] text-ink-2 underline underline-offset-2">Say it again</button>
+    <section className="mt-16 max-w-4xl" aria-labelledby="ask-about-her">
+      <div className="overflow-hidden rounded-[28px] border border-rule bg-white shadow-[0_24px_60px_-40px_rgb(27_26_23/0.45)]">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-6 py-5 sm:px-8">
+          <div>
+            <h2 id="ask-about-her" className="font-serif text-[1.7rem] leading-tight font-semibold text-ink">Ask about {who}</h2>
+            <p className="mt-0.5 text-[0.9rem] text-ink-2">Orma answers out loud from what {who} told it. No medical advice.</p>
+          </div>
+          <div className="flex rounded-full bg-paper p-1 text-[0.85rem]" role="radiogroup" aria-label="Language you speak">
+            {(["en-IN", "ml-IN"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                role="radio"
+                aria-checked={micLang === l}
+                onClick={() => setMicLang(l)}
+                className={`cursor-pointer rounded-full px-3.5 py-1.5 font-semibold transition-colors duration-300 ${micLang === l ? "bg-ink text-paper" : "text-ink-2 hover:text-ink"}`}
+              >
+                {l === "en-IN" ? "English" : "മലയാളം"}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
+
+        {/* Conversation */}
+        <div className="space-y-4 px-6 py-6 sm:px-8" aria-live="polite">
+          {thread.length === 0 && (
+            <p className="animate-fade font-serif text-[1.15rem] text-ink-3 italic">Ask anything about {who}&apos;s day, her tablets, or her next visit.</p>
+          )}
+          {thread.map((t, ti) => {
+            const latest = ti === thread.length - 1;
+            return (
+              <div key={t.id} className="space-y-2">
+                <div className="flex justify-end">
+                  <p className="animate-rise max-w-[85%] rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-[0.98rem] text-paper">{t.q}</p>
+                </div>
+                <div className="flex items-end gap-3">
+                  <span className={`grid size-9 shrink-0 place-items-center rounded-full border-2 border-halo font-serif text-[1rem] font-semibold text-ink ${latest && speaking ? "animate-breathe" : ""}`} aria-hidden="true">
+                    O
+                  </span>
+                  <p className="max-w-[85%] rounded-2xl rounded-bl-md bg-wash px-4 py-3 font-serif text-[1.12rem] leading-snug text-ink">
+                    {latest
+                      ? t.a.split(" ").map((w, i) => (
+                          <span key={i} className="animate-word inline-block" style={{ animationDelay: `${Math.min(i * 35, 2400)}ms` }}>
+                            {w}&nbsp;
+                          </span>
+                        ))
+                      : t.a}
+                  </p>
+                </div>
+                {latest && (
+                  <div className="flex items-center gap-3 pl-12 text-[0.82rem] text-ink-3">
+                    {speaking ? (
+                      <span className="flex items-end gap-[3px]" aria-label="Orma is speaking">
+                        {[0, 1, 2, 3].map((k) => (
+                          <span key={k} className="animate-breathe block w-[3px] rounded-full bg-halo" style={{ height: `${8 + (k % 2) * 6}px`, animationDelay: `${k * 150}ms` }} />
+                        ))}
+                        <span className="ml-1.5">Speaking</span>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => void speak(t.a)} className="cursor-pointer underline underline-offset-2 hover:text-ink">
+                        Say it again
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Input */}
+        <form
+          className="flex items-center gap-3 border-t border-rule bg-paper/60 px-4 py-4 sm:px-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(q);
+          }}
+        >
+          <button
+            type="button"
+            onClick={listen}
+            aria-label="Ask by voice"
+            className={`relative grid size-12 shrink-0 cursor-pointer place-items-center rounded-full transition-colors duration-300 ${listening ? "bg-st-stopped text-white" : "bg-ink text-paper hover:bg-ink/85"}`}
+          >
+            {listening && (
+              <>
+                <span aria-hidden="true" className="animate-ripple absolute inset-0 rounded-full border-2 border-st-stopped" />
+                <span aria-hidden="true" className="animate-ripple absolute inset-0 rounded-full border-2 border-st-stopped" style={{ animationDelay: "0.9s" }} />
+              </>
+            )}
+            <Icon name="mic" size={20} />
+          </button>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={listening ? (micLang === "ml-IN" ? "കേൾക്കുന്നു…" : "Listening…") : examples[0]}
+            className="min-w-0 flex-1 rounded-full border border-rule bg-white px-5 py-3 text-[1rem] text-ink outline-none transition-colors focus:border-ink"
+          />
+          <button type="submit" aria-label="Ask" className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-halo text-call-bg transition-transform hover:scale-105 active:scale-95">
+            <Icon name="arrowRight" size={20} />
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-6">
+          {examples.map((ex, i) => (
+            <button
+              key={ex}
+              type="button"
+              onClick={() => ask(ex)}
+              className="animate-rise cursor-pointer rounded-full border border-rule bg-white px-3.5 py-1.5 text-[0.85rem] text-ink-2 transition-colors duration-300 hover:border-ink hover:text-ink"
+              style={{ animationDelay: `${i * 60}ms` }}
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+        {micProblem && <p className="px-6 pb-4 text-[0.9rem] text-st-stopped">{micProblem}</p>}
+      </div>
     </section>
   );
 }
@@ -602,8 +691,9 @@ function HowSheIs({ calls, who, record }: { calls: CallLog[]; who: string; recor
   const note = doctorNote(calls);
   const hasSample = calls.some((c) => c.sample);
   return (
-    <section className="mt-20 max-w-4xl">
-      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">How {who} has been</h2>
+    <section className="mt-16 max-w-4xl border-t border-rule pt-12">
+      <p className="text-[0.75rem] font-bold tracking-[0.14em] text-accent uppercase">Daily check-ins</p>
+      <h2 className="mt-1 font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">How {who} has been</h2>
       <p className="mt-1 text-[0.95rem] text-ink-2">
         From Orma&apos;s daily check-in calls: “How are you feeling today?” In her words, for the doctor.
       </p>
@@ -686,8 +776,9 @@ function SinceLastVisit({ previous, latest, who }: { previous: CallLog; latest: 
   const moved = changes.filter((c) => c.kind !== "same");
 
   return (
-    <section className="mt-20 max-w-4xl">
-      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Since the last visit</h2>
+    <section className="mt-16 max-w-4xl border-t border-rule pt-12">
+      <p className="text-[0.75rem] font-bold tracking-[0.14em] text-accent uppercase">Doctor visits</p>
+      <h2 className="mt-1 font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Since the last visit</h2>
       <p className="mt-1 text-[0.95rem] text-ink-2">
         What {who} said on {fmtDay(latest.startedAt)}, compared with {fmtDay(previous.startedAt)}.
       </p>
@@ -798,8 +889,9 @@ function Today({ record, who }: { record: CallLog["record"]; who: string }) {
   const next = nextReminder(reminders);
 
   return (
-    <section className="mt-20">
-      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Today</h2>
+    <section className="mt-16 border-t border-rule pt-12">
+      <p className="text-[0.75rem] font-bold tracking-[0.14em] text-accent uppercase">Reminders</p>
+      <h2 className="mt-1 font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">Today</h2>
       <p className="mt-1 text-[0.95rem] text-ink-2">Orma rings {who} at these times to remind them.</p>
 
       <div className="mt-6 grid border-t border-ink sm:grid-cols-3">
