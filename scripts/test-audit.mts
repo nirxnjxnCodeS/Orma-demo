@@ -3,6 +3,7 @@ import { extract } from "../src/lib/extract.ts";
 import { readAnswer, saysNothingMore } from "../src/lib/conversation.ts";
 import { tookIt } from "../src/lib/englishInput.ts";
 import { slotsFor } from "../src/lib/schedule.ts";
+import { runDoseFlow } from "../src/lib/flows.ts";
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -31,5 +32,15 @@ for (const [a, w] of [["കഴിച്ചു", true], ["കഴിച്ചി�
 eq("nothing else except yellow tablet", saysNothingMore("nothing else except the yellow tablet once a day"), false);
 eq("nothing else", saysNothingMore("nothing else"), true);
 eq("വേറെ ഒന്നും ഇല്ല", saysNothingMore("വേറെ ഒന്നും ഇല്ല"), true);
+// Two white tablets: each reminder names which one, the way she said it.
+{
+  const r = extract("വെള്ള ഗുളിക രാവിലെ ഒന്ന്. വേറൊരു വെള്ള ഗുളിക രാത്രി ഒന്ന്.");
+  const said: string[] = [];
+  const io: any = { mode: "demo", say: async (l: any) => { said.push(l.ml); }, listen: async () => "കഴിച്ചു", amplitude: () => 0, stop() {} };
+  for (const m of r.medicines) await runDoseFlow(io, { ...r, medicines: [m, ...r.medicines.filter((x) => x !== m)] });
+  const asks = said.filter((s) => s.includes("സമയമായി"));
+  eq("reminder: white tablet morning", asks[0]?.startsWith("വെള്ള ഗുളിക രാവിലെ"), true);
+  eq("reminder: white tablet night", asks[1]?.startsWith("വെള്ള ഗുളിക രാത്രി"), true);
+}
 console.log(fail ? `${fail} FAILED` : "all audit checks pass");
 if (fail) process.exit(1);
