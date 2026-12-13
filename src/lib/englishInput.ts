@@ -32,6 +32,14 @@ const headAt = (tokens: string[], i: number) =>
   isHead(tokens[i]) || (tokens[i] === "one" && COLOURS_EN.includes(tokens[i - 1] ?? ""));
 
 const DETERMINERS = ["the", "a", "an", "my", "her", "his", "that", "this", "your"];
+/** "one more white tablet", "another pink tablet": "one" here means another tablet, not a dose. */
+const ANOTHER = ["more", "another", "additional", "extra"];
+/**
+ * "whatever tablets you have", "all the tablets", "the existing tablets": not
+ * one tablet, but everything she already takes. Kept as a note; on a second
+ * visit those tablets carry forward from the last record anyway.
+ */
+const ALL_OF_THEM = ["whatever", "all", "any", "existing", "current", "remaining", "rest", "old", "other", "those", "these", "previous", "usual", "regular"];
 
 /** Words that end a medicine's name when walking back from its head noun. */
 const STOP = new Set([
@@ -40,6 +48,8 @@ const STOP = new Set([
   "once", "thrice", "day", "days", "daily", "week", "weeks", "month", "months", "food", "meal",
   "meals", "eating", "after", "before", "stop", "stopped", "continue", "same", "as", "every",
   "in", "at", "on", "new", "start", "started",
+  // Corrections: "it's actually the white tablet", "I'm telling you it's…"
+  "it's", "its", "actually", "really", "just", "telling", "saying", "not", "isn't", "but", "add", "added", "also",
 ]);
 
 const FREQ_WORDS = ["once", "twice", "thrice"];
@@ -85,11 +95,14 @@ export function findFrequencyEn(tokens: string[]): string | null {
     return "";
   };
 
+  // "at night once": keep the time of day with the count, so the reminder lands at night.
+  const tod = TIME_OF_DAY.filter((w) => tokens.includes(w));
+  const withTime = (f: string) => (tod.length > 0 && !/(a day|daily|every day)$/.test(f) ? `${f} at ${tod.join(" and ")}` : f);
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
-    if (FREQ_WORDS.includes(t)) return `${t}${tail(i + 1)}`;
+    if (FREQ_WORDS.includes(t)) return withTime(`${t}${tail(i + 1)}`);
     if ((t === "times" || t === "time") && isNumber(tokens[i - 1])) {
-      return `${tokens[i - 1]} ${t}${tail(i + 1)}`;
+      return withTime(`${tokens[i - 1]} ${t}${tail(i + 1)}`);
     }
   }
 
@@ -216,6 +229,7 @@ function nameAndDose(tokens: string[]): { name: string; dose: string | null; amb
       break;
     }
     if (DETERMINERS.includes(t)) break;
+    if (ANOTHER.includes(t)) break; // "one more white tablet": the "one" is not a dose
     if (STOP.has(t) && !(i === h - 1 && TIME_OF_DAY.includes(t))) break;
     mods.unshift(t);
   }
@@ -261,6 +275,10 @@ export function extractEnglish(transcript: string): VisitRecord {
     for (const seg of segs) {
       const read = nameAndDose(seg);
       if (!read) continue;
+      if (read.name.split(" ").some((w) => ALL_OF_THEM.includes(w))) {
+        (record.notes ??= []).push(sentence.trim());
+        continue;
+      }
       const status = findStatusEn(seg);
       const food = findFoodEn(seg);
       index += 1;

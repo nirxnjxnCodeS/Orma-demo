@@ -267,6 +267,27 @@ export function readAnswer(answer: string): Reading {
   return { kind: "unclear", value: null };
 }
 
+/** English name correction: "not X, it's Y". Returns the record with the row renamed. */
+function renameEn(record: VisitRecord, question: Question, answer: string): VisitRecord | null {
+  if (question.kind !== "medicine" && question.kind !== "food") return null;
+  if (!isEnglishText(answer) || !/\b(not|isn'?t|wrong)\b/i.test(answer)) return null;
+  const row = record.medicines.find((m) => m.id === question.medicineId);
+  if (!row) return null;
+  const said = answer.toLowerCase();
+  const oldWord = row.spokenName.split(" ")[0].toLowerCase();
+  // Only when she names the old one, so "not two times, once" is never a rename.
+  if (!said.includes(oldWord)) return null;
+  const names = extract(answer).medicines.map((m) => m.spokenName).filter((n) => n.toLowerCase() !== row.spokenName.toLowerCase());
+  const named = names[names.length - 1];
+  if (!named || record.medicines.some((m) => m.id !== row.id && m.spokenName === named)) return null;
+  return {
+    ...record,
+    medicines: record.medicines.map((m) =>
+      m.id === row.id ? { ...m, spokenName: named, label: undefined, confirmation: "unconfirmed" as const, foodConfirmation: m.foodConfirmation } : m,
+    ),
+  };
+}
+
 export type ApplyResult = { record: VisitRecord; outcome: "confirmed" | "reask" | "gaveup" };
 
 /**
@@ -282,6 +303,11 @@ export function applyAnswer(
   question: Question,
   answer: string,
 ): ApplyResult {
+  // "It's not the whatever tablet, it's the white tablet": she's correcting the
+  // name, in English, during any question about that tablet.
+  const renamed = renameEn(record, question, answer);
+  if (renamed) return { record: renamed, outcome: "confirmed" };
+
   if (question.kind === "food") {
     const kind = readFood(answer);
     // "ഒരു നേരമാ കഴിക്കേണ്ടത്, രണ്ടു നേരമല്ല" said while Orma asks about food:

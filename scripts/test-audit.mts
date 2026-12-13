@@ -1,6 +1,6 @@
 // Patient-safety checks from the Dec 2026 audit (H4–H7). Run: npm run test:audit
 import { extract } from "../src/lib/extract.ts";
-import { readAnswer, saysNothingMore } from "../src/lib/conversation.ts";
+import { applyAnswer, readAnswer, saysNothingMore } from "../src/lib/conversation.ts";
 import { tookIt } from "../src/lib/englishInput.ts";
 import { slotsFor } from "../src/lib/schedule.ts";
 import { runDoseFlow } from "../src/lib/flows.ts";
@@ -41,6 +41,19 @@ eq("വേറെ ഒന്നും ഇല്ല", saysNothingMore("വേറെ
   const asks = said.filter((s) => s.includes("സമയമായി"));
   eq("reminder: white tablet morning", asks[0]?.startsWith("വെള്ള ഗുളിക രാവിലെ"), true);
   eq("reminder: white tablet night", asks[1]?.startsWith("വെള്ള ഗുളിക രാത്രി"), true);
+}
+// Live demo, 13 Dec (English): "whatever tablet you have" is not a tablet; "one more white tablet" is not a dose of one;
+// "it's not X, it's Y" renames the row.
+{
+  const r = extract("The doctor told continue with whatever tablet that you have as of now and just add a blue tablet which I need to take one time a day and one more white tablet which I need to take at night once.");
+  eq("en: no 'whatever tablet' row", r.medicines.map((m) => m.spokenName), ["blue tablet", "white tablet"]);
+  eq("en: 'one more' is not a dose", r.medicines[1]?.dose, null);
+  eq("en: once at night keeps night", slotsFor(r.medicines[1] as any), ["night"]);
+  const r2 = extract("Continue the yellow tablet. Add a blue tablet once a day.");
+  const id = r2.medicines[0].id;
+  eq("en: rename at times question", applyAnswer(r2, { kind: "medicine", medicineId: id } as any, "It's not yellow tablet, it's actually white tablet.").record.medicines[0].spokenName, "white tablet");
+  eq("en: rename at food question", applyAnswer(r2, { kind: "food", medicineId: id } as any, "I'm telling you it's not a yellow tablet, it's a white tablet.").record.medicines[0].spokenName, "white tablet");
+  eq("en: 'not two times, once' is not a rename", applyAnswer(r2, { kind: "medicine", medicineId: id } as any, "not two times, once").record.medicines[0].spokenName, "yellow tablet");
 }
 console.log(fail ? `${fail} FAILED` : "all audit checks pass");
 if (fail) process.exit(1);
