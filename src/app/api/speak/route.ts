@@ -11,11 +11,13 @@
 
 const SARVAM_URL = "https://api.sarvam.ai/text-to-speech";
 
+import { fromOrma, notFromOrma } from "@/lib/server/guard";
 export async function GET() {
   return Response.json({ ready: Boolean(process.env.SARVAM_API_KEY) });
 }
 
 export async function POST(request: Request) {
+  if (!fromOrma(request)) return notFromOrma();
   const key = process.env.SARVAM_API_KEY;
   if (!key) return Response.json({ keyMissing: true, audio: null });
 
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        text: text.slice(0, 2500),
+        text: text.slice(0, 1200),
         target_language_code: lang === "en" ? "en-IN" : "ml-IN",
         // bulbul:v4-flash has no Malayalam and fails quietly. Stay on v3.
         model: "bulbul:v3",
