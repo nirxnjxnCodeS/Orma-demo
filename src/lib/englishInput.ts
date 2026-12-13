@@ -77,7 +77,10 @@ export function tokenizeEn(text: string): string[] {
     .replace(/\b(tablet|pill|capsule|tablets|pills|capsules)'s\b/g, "$1")
     .replace(/\btab let\b/g, "tablet")
     // "Follow 650", "Dollo 650": speech-to-text for Dolo 650.
-    .replace(/\b(follow|dollo|dola|dolo|polo|dolor|tolo|doll o)\s*-?\s*650\b/g, "dolo 650")
+    .replace(/\$\s*650\b/g, "dolo 650")
+    .replace(/\b(follow|dollo|dola|dolo|polo|dolor|tolo|doll o|dollar|dollars|dolla|dhollo|dholo|the low|delo|dulo|tolo|solo|dollo's)\s*-?\s*(650|six fifty|six hundred and fifty|six hundred fifty)\b/g, "dolo 650")
+    .replace(/\b(dolo|dollo|dollar) (six fifty|six hundred and fifty)\b/g, "dolo 650")
+    .replace(/\b650 dollars?\b/g, "dolo 650")
     .replace(new RegExp(`\\b(${["white", "pink", "yellow", "red", "blue", "green", "orange", "brown", "black", "purple"].join("|")}) (table|tab)\\b`, "g"), "$1 tablet")
     .replace(/,/g, " , ")
     .replace(/[^a-z0-9/'\-, ]+/g, " ")
