@@ -297,21 +297,25 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                       <PhoneIcon /> Ring {patient.name}&apos;s phone
                     </button>
                   )}
-                  {/* The daily check-in: available any time, not only after a visit call. */}
-                  <button
-                    type="button"
-                    onClick={() => void start("checkin", { speak: canSpeak, lang })}
-                    className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 text-[0.92rem] font-semibold text-halo underline-offset-4 hover:underline"
-                  >
-                    <Icon name="mic" size={15} /> Daily check-in: “How are you feeling today?”
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void start("ask", { speak: canSpeak, lang })}
-                    className="mt-1.5 flex w-full cursor-pointer items-center justify-center gap-2 text-[0.92rem] font-semibold text-halo underline-offset-4 hover:underline"
-                  >
-                    <Icon name="mic" size={15} /> Ask Orma: she asks, Orma answers
-                  </button>
+                  {/* Two more calls, available any time: same shape as the buttons above. */}
+                  <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void start("checkin", { speak: canSpeak, lang })}
+                      title="Orma asks how she is feeling today"
+                      className="flex h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 text-[0.9rem] font-semibold whitespace-nowrap text-call-fg transition-colors hover:border-halo/60 active:scale-[0.98]"
+                    >
+                      <Icon name="mic" size={15} className="text-halo" /> Daily check-in
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void start("ask", { speak: canSpeak, lang })}
+                      title="She asks a question; Orma answers from what she said"
+                      className="flex h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 text-[0.9rem] font-semibold whitespace-nowrap text-call-fg transition-colors hover:border-halo/60 active:scale-[0.98]"
+                    >
+                      <Icon name="mic" size={15} className="text-halo" /> Ask Orma
+                    </button>
+                  </div>
                 </>
               )}
             </div>
