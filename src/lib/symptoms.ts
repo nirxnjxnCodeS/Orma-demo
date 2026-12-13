@@ -275,9 +275,16 @@ export function summarise(answers: string[], trend: "better" | "same" | "worse" 
   const onset = answers.map(readOnset).find(Boolean);
   if (onset === "new") parts.push("New today.");
   else if (onset === "recurring") parts.push("Has come before.");
+  // Her Malayalam "since" in plain English for the family and doctor.
+  const SINCE_ML: Record<string, string> = { "ഇന്നലെ മുതൽ": "since yesterday", ഇന്നലെ: "since yesterday", "ഇന്ന് രാവിലെ": "since this morning", ഇന്ന്: "today", "രാവിലെ മുതൽ": "since morning", "രാത്രി മുതൽ": "since last night", ഒരാഴ്ച: "for a week", ആഴ്ചയായി: "for weeks" };
+  const NUM_ML: Record<string, string> = { രണ്ടു: "two", രണ്ട്: "two", മൂന്നു: "three", മൂന്ന്: "three", നാല്: "four", അഞ്ച്: "five", കുറച്ചു: "a few", കുറച്ച്: "a few" };
+  if (since && !isEnglishText(since)) {
+    const m = since.match(/^(\S+) ദിവസ/);
+    since = SINCE_ML[since] ?? (m && NUM_ML[m[1]] ? `for ${NUM_ML[m[1]]} days` : since);
+  }
   const already = parts.join(" ").toLowerCase();
   if (since && onset !== "new" && !already.includes(since.toLowerCase())) {
-    parts.push(/^for /i.test(since) ? `${cap(since)}.` : `Since ${since.replace(/^since /i, "")}.`);
+    parts.push(/^(for|today)/i.test(since) ? `${cap(since)}.` : `Since ${since.replace(/^since /i, "")}.`);
   }
   if (trend) parts.push(trend === "worse" ? "Worse than the day before." : trend === "better" ? "Better than the day before." : "Same as the day before.");
   return parts.join(" ");

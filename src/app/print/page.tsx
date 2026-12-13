@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DEFAULT_PATIENT, loadCalls, loadPatient, type CallLog, type Patient } from "@/lib/history";
 import { amountOf, compareVisits } from "@/lib/changes";
 import { doctorNote } from "@/lib/checkin";
+import { loadPhotos, photoKey } from "@/lib/photos";
 import { En } from "@/components/Said";
 import { StatusWord } from "@/components/Ink";
 import { Icon } from "@/components/Icon";
@@ -17,10 +18,12 @@ import { Icon } from "@/components/Icon";
 export default function PrintPage() {
   const [calls, setCalls] = useState<CallLog[] | null>(null);
   const [patient, setPatient] = useState<Patient>(DEFAULT_PATIENT);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setCalls(loadCalls());
     setPatient(loadPatient());
+    setPhotos(loadPhotos());
   }, []);
 
   if (calls === null) return null;
@@ -105,9 +108,15 @@ export default function PrintPage() {
                 {latest.record.medicines.map((m) => (
                   <tr key={m.id} className="border-b border-rule align-top">
                     <td className="py-3 pr-4 font-serif text-[1.25rem] font-semibold">
-                      <span className={m.status === "stopped" ? "text-ink-2 line-through" : ""}>
-                        <En text={m.spokenName} />
-                      </span>
+                      <div className="flex items-center gap-3">
+                        {photos[photoKey(m)] && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={photos[photoKey(m)]} alt="" className="size-12 shrink-0 rounded-md object-cover" />
+                        )}
+                        <span className={m.status === "stopped" ? "text-ink-2 line-through" : ""}>
+                          <En text={m.spokenName} />
+                        </span>
+                      </div>
                     </td>
                     <td lang="ml" className="py-3 pr-4 text-[0.95rem] text-ink-2">
                       {m.spokenName}

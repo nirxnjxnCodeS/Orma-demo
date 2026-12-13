@@ -251,7 +251,7 @@ const SUMMARY: Array<[string[], string]> = [
   [["My knee pain is very bad when I climb the stairs", "for three days", "same"], "Severe knee pain, when climbing stairs. For three days. Same as the day before."],
   [["My sugar was 320 this morning and I am very thirsty"], "Very thirsty, this morning. Sugar 320 (very high)."],
   [["BP 190/110 and a headache"], "Headache. BP 190/110 (very high)."],
-  [["തലകറക്കം ഉണ്ട്", "ഇന്നലെ മുതൽ", "കൂടുതലാണ്"], "Dizziness. Since ഇന്നലെ മുതൽ. Worse than the day before."],
+  [["തലകറക്കം ഉണ്ട്", "ഇന്നലെ മുതൽ", "കൂടുതലാണ്"], "Dizziness. Since yesterday. Worse than the day before."],
   [["രാവിലെ നടക്കുമ്പോൾ ശ്വാസംമുട്ട് ഉണ്ടായി, പിന്നെ മാറി"], "Breathlessness, in the morning, when walking, settled on its own."],
   [["I fell in the bathroom at night", "my hip is paining"], "A fall, at night. Hip pain."],
 ];
