@@ -29,6 +29,9 @@ export function familySummary(calls: CallLog[], patient: Patient): string {
   const checkin = newest.find((c) => c.kind === "checkin" && c.checkin && !c.sample);
   const note = doctorNote(calls);
   const lines: string[] = [`*${patient.callsThem}: update from Orma, ${day(Date.now())}*`];
+  const withMessage = newest.find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage));
+  const message = withMessage?.checkin?.familyMessage ?? withMessage?.ask?.familyMessage;
+  if (message && withMessage) lines.push("", `💬 Her message for you (${day(withMessage.startedAt)}): "${message}"`);
   if (checkin?.checkin) {
     const c = checkin.checkin;
     lines.push("", `How she is (${day(checkin.startedAt)}): ${c.symptoms.length ? c.summary || c.symptoms.join(", ") : "feeling fine"}`);

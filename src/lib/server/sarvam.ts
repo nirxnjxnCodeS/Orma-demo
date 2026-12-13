@@ -11,7 +11,7 @@ const STT_URL = "https://api.sarvam.ai/speech-to-text";
 
 export const sarvamKey = () => process.env.SARVAM_API_KEY || "";
 
-async function tts(text: string, key: string, rate?: number, lang: "ml" | "en" = "ml"): Promise<Buffer | null> {
+async function tts(text: string, key: string, rate?: number, lang: "ml" | "en" = "ml", pace = 0.85): Promise<Buffer | null> {
   const res = await fetch(TTS_URL, {
     method: "POST",
     headers: { "api-subscription-key": key, "content-type": "application/json" },
@@ -20,7 +20,7 @@ async function tts(text: string, key: string, rate?: number, lang: "ml" | "en" =
       target_language_code: lang === "en" ? "en-IN" : "ml-IN",
       model: "bulbul:v3",
       speaker: process.env.SARVAM_SPEAKER || "ishita",
-      pace: 0.85,
+      pace,
       output_audio_codec: "wav",
       ...(rate ? { speech_sample_rate: rate } : {}),
     }),
@@ -35,10 +35,11 @@ async function tts(text: string, key: string, rate?: number, lang: "ml" | "en" =
  * Malayalam (or English) text → 8 kHz mono 16-bit WAV, the only shape Exotel
  * plays. Asks Sarvam for 8 kHz; if it refuses, takes the default and converts.
  */
-export async function speakForPhone(text: string, lang: "ml" | "en" = "ml"): Promise<Buffer | null> {
+export async function speakForPhone(text: string, lang: "ml" | "en" = "ml", slow = false): Promise<Buffer | null> {
   const key = sarvamKey();
   if (!key || !text.trim()) return null;
-  const wav = (await tts(text, key, 8000, lang)) ?? (await tts(text, key, undefined, lang));
+  const pace = slow ? 0.7 : 0.85;
+  const wav = (await tts(text, key, 8000, lang, pace)) ?? (await tts(text, key, undefined, lang, pace));
   return wav ? toPhoneWav(wav) : null;
 }
 

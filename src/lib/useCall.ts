@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { isFiller, isRepeatRequest } from "./malayalam";
-import { applyAnswer, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
@@ -56,6 +56,7 @@ const EN_HINTS: Record<string, string> = {
   "checkin-more": "No, nothing",
   "checkin-since": "Since yesterday",
   "checkin-trend": "A bit worse",
+  "family-message": "Tell my daughter to call me this evening / No",
   "ask-open": "Which tablet should I take now?",
   "ask-more": "Can I take it with tea? / No, that's all",
   food: "After food",
@@ -70,6 +71,8 @@ const DEMO_CHECKIN: Record<string, string> = {
   "checkin-since": "ഇന്നലെ മുതൽ",
   "checkin-trend": "കുറച്ച് കൂടുതലാണ്",
 };
+/** Her scripted message to the family: "tell my daughter to call me this evening". */
+const DEMO_FAMILY_MESSAGE = "മോളോട് ഇന്ന് വൈകിട്ട് വിളിക്കാൻ പറയണം";
 /** The scripted "Ask Orma" call: which tablet now, a question for the doctor, then done. */
 const DEMO_ASK = ["ഇപ്പോൾ ഏത് ഗുളിക കഴിക്കണം?", "വെള്ള ഗുളിക ചായയുടെ കൂടെ കഴിക്കാമോ?", "ഇല്ല"];
 let demoAskTurn = 0;
@@ -154,6 +157,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         // ambiguous one.
         return createBrowserIO(onSubtitle, onHeard, (key): Spoken | null => {
           if (key === "utterance") return followUp ? STRINGS.demo.seedTranscriptFollowUp : STRINGS.demo.seedTranscript;
+          if (key === "family-message") return { ml: DEMO_FAMILY_MESSAGE, en: EN_HINTS[key] };
           if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ? { ml: DEMO_CHECKIN[key], en: EN_HINTS[key] } : null;
           if (key.startsWith("ask")) return { ml: key === "ask-open" ? DEMO_ASK[0] : `${DEMO_ASK[1]} / ${DEMO_ASK[2]}`, en: EN_HINTS[key] };
           if (key.startsWith("dose")) {
@@ -174,6 +178,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
         if (key.startsWith("dose")) {
           return DEMO_DOSE_ANSWERS[Math.min(attempt, DEMO_DOSE_ANSWERS.length - 1)];
         }
+        if (key === "family-message") return DEMO_FAMILY_MESSAGE;
         if (key.startsWith("checkin")) return DEMO_CHECKIN[key] ?? "";
         if (key.startsWith("ask")) {
           if (key === "ask-open") demoAskTurn = 0;
@@ -316,12 +321,13 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
             setRecord(draft);
           }
 
-          await io.say({ ml: q.ml, en: q.en });
+          // A second try is asked shorter and slower: she didn't catch it the first time.
+          await io.say(attempt > 0 ? gentle(q, draft) : { ml: q.ml, en: q.en });
           let answer = await io.listen(key, attempt);
           // "ഒന്നുകൂടി പറയാമോ?", "മനസ്സിലായില്ല": she wants the question again. Repeat
-          // it without using up one of her two tries, and don't keep it as a note.
+          // it, shorter and slower, without using up one of her two tries.
           for (let again = 0; again < 2 && isRepeatRequest(answer); again += 1) {
-            await io.say({ ml: q.ml, en: q.en });
+            await io.say(gentle(q, draft));
             answer = await io.listen(key, attempt);
           }
 
@@ -351,7 +357,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
           setRecord(draft);
 
           if (result.outcome === "reask") {
-            await io.say(STRINGS.confirm.didntCatch);
+            await io.say({ ...STRINGS.confirm.didntCatch, slow: true });
           } else if (result.outcome === "gaveup" && q.kind === "medicine") {
             // Left visibly unconfirmed rather than guessing a number.
             draft = {
@@ -426,11 +432,18 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       let laters = 0;
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        await io.say({
-          ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.label ?? target.spokenName),
-          en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.label ?? target.spokenName)),
-        });
-        const answer = await io.listen(`dose-${target.id}`, attempt);
+        const name = target.label ?? target.spokenName;
+        const short = { ml: `${name}. കഴിച്ചോ?`, en: `${referTo(name).replace(/^[a-z]/, (c) => c.toUpperCase())}. Have you taken it?`, slow: true };
+        await io.say(
+          attempt === 0
+            ? { ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", name), en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(name)) }
+            : short, // second time: shorter and slower
+        );
+        let answer = await io.listen(`dose-${target.id}`, attempt);
+        if (isRepeatRequest(answer)) {
+          await io.say(short);
+          answer = await io.listen(`dose-${target.id}`, attempt);
+        }
         if (tookIt(answer)) {
           const next = mark("taken");
           setRecord(next);
@@ -549,7 +562,7 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       let finalRecord: VisitRecord = record;
       let notified = false;
       let checkin: CheckIn | undefined;
-      let ask: { questions: string[]; forDoctor: string[]; urgent: boolean } | undefined;
+      let ask: { questions: string[]; forDoctor: string[]; urgent: boolean; familyMessage?: string } | undefined;
       if (nextKind === "visit") {
         const lastVisit = [...loadCalls()].reverse().find((c) => c.kind === "visit" && c.record.medicines.length > 0);
         finalRecord = await runVisit(io, lastVisit?.record ?? null);

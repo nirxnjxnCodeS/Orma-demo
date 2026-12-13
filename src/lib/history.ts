@@ -33,7 +33,7 @@ export type CallLog = {
   /** Daily check-in: what she said about how she feels. */
   checkin?: CheckIn;
   /** "Ask Orma": what she asked, and what was saved for her doctor. */
-  ask?: { questions: string[]; forDoctor: string[]; urgent: boolean };
+  ask?: { questions: string[]; forDoctor: string[]; urgent: boolean; familyMessage?: string };
   /** Part of the sample week shown on the dashboard, not a real call. */
   sample?: boolean;
 };
