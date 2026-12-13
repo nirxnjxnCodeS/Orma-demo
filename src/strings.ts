@@ -89,6 +89,11 @@ export const STRINGS = {
       ml: "ഞാൻ ഇപ്പോൾ തന്നെ വീട്ടുകാരെ അറിയിക്കുന്നു. കൂടുതലായാൽ ഉടനെ ഡോക്ടറെയോ 108-ലോ വിളിക്കണം.",
       roman: "Njaan ippol thanne veettukaare ariyikkunnu. Kooduthalaayaal udane doctoreyo 108-lo vilikkanam.",
     },
+    today: {
+      en: "I'll let your family know today. If it doesn't get better, please tell your doctor too.",
+      ml: "ഞാൻ ഇന്ന് തന്നെ വീട്ടുകാരെ അറിയിക്കാം. മാറിയില്ലെങ്കിൽ ഡോക്ടറോടും പറയണം.",
+      roman: "Njaan innu thanne veettukaare ariyikkaam. Maariyillenkil doctorodum parayanam.",
+    },
     glad: {
       en: "Good to hear. I'll check on you again tomorrow.",
       ml: "സന്തോഷം. നാളെ വീണ്ടും വിളിക്കാം.",

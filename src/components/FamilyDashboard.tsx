@@ -73,6 +73,7 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const previousVisit = visits[1] ?? null;
   const lastCheckin = newestFirst.find((c) => c.kind === "checkin" && c.checkin) ?? null;
   const urgentCheckin = lastCheckin?.checkin?.urgent && !lastCheckin.sample ? lastCheckin : null;
+  const todayCheckin = !urgentCheckin && lastCheckin?.checkin?.level === "today" && !lastCheckin.sample ? lastCheckin : null;
 
   const shown = newestFirst.filter((c) =>
     filter === "all" ? true : filter === "calls" ? c.kind === "visit" : c.kind !== "visit",
@@ -182,6 +183,16 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
                 ) : null}
                 .
               </p>
+            </section>
+          )}
+
+          {todayCheckin && (
+            <section className="animate-rise mt-10 max-w-[58rem] rounded-2xl border border-accent/40 bg-wash p-6" role="status">
+              <p className="font-serif text-[1.5rem] leading-snug text-accent">
+                {`${patient.callsThem} mentioned ${todayCheckin.checkin!.symptoms.join(", ") || "a reading"} on today's check-in.`}
+              </p>
+              {todayCheckin.checkin!.summary && <p className="mt-2 text-[1.02rem] text-ink">{todayCheckin.checkin!.summary}</p>}
+              <p className="mt-2 text-[0.95rem] text-ink-2">Not an emergency sign, but worth a call today. Orma doesn&apos;t give medical advice.</p>
             </section>
           )}
 
@@ -436,12 +447,13 @@ function HowSheIs({ calls, who, record }: { calls: CallLog[]; who: string; recor
               {c.sample && <span className="ml-2 text-[0.7rem] font-bold tracking-wide text-accent">SAMPLE</span>}
             </p>
             <div>
-              <p className={`font-semibold ${c.checkin!.urgent ? "text-st-stopped" : "text-ink"}`}>
+              <p className={`font-semibold ${c.checkin!.urgent ? "text-st-stopped" : c.checkin!.level === "today" ? "text-accent" : "text-ink"}`}>
                 {c.checkin!.symptoms.length > 0 ? c.checkin!.symptoms.join(", ").replace(/^[a-z]/, (x) => x.toUpperCase()) : "Feeling fine"}
                 {c.checkin!.trend && <span className="font-normal text-ink-2"> · {c.checkin!.trend === "worse" ? "worse than the day before" : c.checkin!.trend === "better" ? "better than the day before" : "same as the day before"}</span>}
               </p>
+              {c.checkin!.summary && <p className="mt-0.5 text-[0.98rem] text-ink">{c.checkin!.summary}</p>}
               {c.checkin!.said.length > 0 && (
-                <p className="mt-0.5 text-[0.95rem] text-ink-2">“{c.checkin!.said.join(" … ")}”</p>
+                <p className="mt-0.5 text-[0.92rem] text-ink-3">“{c.checkin!.said.join(" … ")}”</p>
               )}
             </div>
           </li>

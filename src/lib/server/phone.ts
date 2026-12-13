@@ -121,7 +121,7 @@ class PhoneSession {
     try {
       if (this.ctx.kind === "checkin") {
         this.checkin = await runCheckinFlow(io, hooks);
-        this.familyNotified = this.checkin.urgent;
+        this.familyNotified = this.checkin.level === "now" || this.checkin.level === "today";
       } else if (this.ctx.kind === "dose") {
         const out = await runDoseFlow(io, this.ctx.record, hooks);
         this.record = out.record;

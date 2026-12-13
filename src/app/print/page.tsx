@@ -242,7 +242,7 @@ function CheckinNote({ calls, title }: { calls: CallLog[]; title: string }) {
                     <thead>
                       <tr className="border-b border-ink text-[0.8rem] text-ink-2">
                         <th className="py-1.5 pr-4 font-normal">Day</th>
-                        <th className="py-1.5 pr-4 font-normal">Reported</th>
+                        <th className="py-1.5 pr-4 font-normal">What she reported</th>
                         <th className="py-1.5 pr-4 font-normal">Her words</th>
                         <th className="py-1.5 font-normal">Doses</th>
                       </tr>
@@ -251,7 +251,7 @@ function CheckinNote({ calls, title }: { calls: CallLog[]; title: string }) {
                       {days.map((d) => (
                         <tr key={d.day} className="border-b border-rule align-top">
                           <td className="py-2 pr-4 whitespace-nowrap">{d.day}</td>
-                          <td className={`py-2 pr-4 font-semibold ${d.urgent ? "text-st-stopped" : ""}`}>{d.symptoms.join(", ") || "—"}</td>
+                          <td className={`py-2 pr-4 ${d.urgent ? "text-st-stopped" : ""}`}>{d.summary.length > 0 ? d.summary.join(" ") : d.symptoms.join(", ") || "—"}</td>
                           <td lang="ml" className="py-2 pr-4 text-ink-2">{d.said.join(" … ") || "—"}</td>
                           <td className="py-2 whitespace-nowrap">{d.doses.missed > 0 ? `${d.doses.missed} missed` : d.doses.taken > 0 ? `${d.doses.taken} taken` : "—"}</td>
                         </tr>
