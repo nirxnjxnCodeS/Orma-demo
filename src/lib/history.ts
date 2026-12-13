@@ -110,3 +110,10 @@ export function latestRecord(calls: CallLog[]): VisitRecord | null {
   const last = [...calls].reverse().find((c) => c.record.medicines.length > 0);
   return last?.record ?? null;
 }
+
+/** Her message for the family on this call, word for word, if she left one. */
+export function messageOf(c: CallLog): string | null {
+  if (c.sample) return null;
+  if (c.kind === "visit") return c.record.familyMessage ?? null;
+  return c.checkin?.familyMessage ?? c.ask?.familyMessage ?? null;
+}

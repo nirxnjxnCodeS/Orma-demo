@@ -55,7 +55,10 @@ export const isHalf = (token: string) => token === "അര" || token.startsWith(
 /** "…നേരം" marks a frequency: how many times a day. */
 export const TIMES_MARKER = "നേരം";
 /** "പ്രാവശ്യം" (times) is said for the same thing: "രണ്ട് പ്രാവശ്യം". */
-export const TIMES_MARKERS = [TIMES_MARKER, "പ്രാവശ്യ", "നേരമ"]; // "നേരമാക്കി", "നേരമാ", "നേരമല്ല"
+export const TIMES_MARKERS = [TIMES_MARKER, "പ്രാവശ്യ", "നേരമ", "തവണ"]; // "നേരമാക്കി", "നേരമാ", "നേരമല്ല", "രണ്ടു തവണ"
+/** "ഒരിക്കൽ", "ഒരിക്കലേ" (once): a frequency on its own. */
+export const ONCE_WORDS = ["ഒരിക്കൽ", "ഒരിക്കലേ", "ഒരിക്കലെ", "ഒറ്റത്തവണ", "ഒരുതവണ"];
+export const isOnceWord = (token: string) => ONCE_WORDS.some((w) => token.replace(/[.,!?]+$/, "").startsWith(w)) && !/ല്ല$/.test(token.replace(/[.,!?]+$/, ""));
 /** "രണ്ടു നേരമല്ല": not twice. Never the value she means. */
 export const isNegatedTimes = (token: string) => /ല്ല$/.test(token.replace(/[.,!?]+$/, ""));
 export const isTimesWord = (token: string) => TIMES_MARKERS.some((m) => token.startsWith(m));

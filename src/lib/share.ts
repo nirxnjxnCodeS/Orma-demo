@@ -9,7 +9,7 @@
  * labels, the check-in summaries. No advice.
  */
 
-import type { CallLog, Patient } from "./history";
+import { messageOf, type CallLog, type Patient } from "./history";
 import { doctorNote } from "./checkin";
 import { amountOf } from "./changes";
 import { glossInline } from "./english";
@@ -29,8 +29,8 @@ export function familySummary(calls: CallLog[], patient: Patient): string {
   const checkin = newest.find((c) => c.kind === "checkin" && c.checkin && !c.sample);
   const note = doctorNote(calls);
   const lines: string[] = [`*${patient.callsThem}: update from Orma, ${day(Date.now())}*`];
-  const withMessage = newest.find((c) => !c.sample && (c.checkin?.familyMessage || c.ask?.familyMessage));
-  const message = withMessage?.checkin?.familyMessage ?? withMessage?.ask?.familyMessage;
+  const withMessage = newest.find((c) => messageOf(c));
+  const message = withMessage ? messageOf(withMessage) : null;
   if (message && withMessage) lines.push("", `💬 Her message for you (${day(withMessage.startedAt)}): "${message}"`);
   if (checkin?.checkin) {
     const c = checkin.checkin;

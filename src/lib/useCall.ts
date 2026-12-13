@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS } from "@/strings";
 import { isFiller, isRepeatRequest } from "./malayalam";
-import { applyAnswer, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
+import { applyAnswer, extraAfterNothing, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { DEMO_ANSWERS, DEMO_ANSWERS_FOLLOW_UP, DEMO_DOSE_ANSWERS, demoAnswer } from "./demoScript";
 import { createBrowserIO, createDemoIO, createLiveIO, inLanguage, type CallIO, type CallLang, type CallMode, type Spoken } from "./io";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
-import { runAskFlow, runCheckinFlow } from "./flows";
+import { askForFamilyMessage, runAskFlow, runCheckinFlow } from "./flows";
 import type { CheckIn } from "./checkin";
 import { glossInline } from "./english";
 import { emptyRecord, type VisitRecord } from "./types";
@@ -379,7 +379,15 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       for (let round = 0; round < 2 && !gaveUpOnSilence; round += 1) {
         await io.say(STRINGS.confirm.anythingElse);
         const more = await io.listen("anythingElse", round);
-        if (saysNothingMore(more)) break;
+        if (saysNothingMore(more)) {
+          // "Nothing else, but eat less sugar": the advice is kept as a note.
+          const extra = extraAfterNothing(more);
+          if (extra) {
+            draft = { ...draft, notes: [...(draft.notes ?? []), extra] };
+            setRecord(draft);
+          }
+          break;
+        }
 
         // Silence is "didn't catch". Words that aren't a medicine — "diet and
         // exercise" — were heard: keep them as a note and move on.
@@ -392,6 +400,14 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
 
       // Read back what was written down, in her words, before closing.
       for (const line of recapLines(draft)) await io.say(line);
+      // Her voice message to the family, word for word (not if she had gone quiet).
+      if (!gaveUpOnSilence) {
+        const message = await askForFamilyMessage(io);
+        if (message) {
+          draft = { ...draft, familyMessage: message.text, mentions: message.urgent ? [...(draft.mentions ?? []), message.text] : draft.mentions };
+          setRecord(draft);
+        }
+      }
       await io.say(STRINGS.confirm.closing);
       if (draft.medicines.some((m) => m.status !== "stopped")) {
         await io.say(STRINGS.confirm.reminderPromise);

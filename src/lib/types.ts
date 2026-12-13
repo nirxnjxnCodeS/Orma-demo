@@ -60,6 +60,8 @@ export type VisitRecord = {
    * word. Orma never advises on it; the family is told.
    */
   mentions?: string[];
+  /** What she asked Orma to tell her family at the end of the visit call, word for word. */
+  familyMessage?: string;
   /** Dominant language of the utterance, excluding English clinical words. */
   dominantLanguage: "ml" | "en" | "other";
 };

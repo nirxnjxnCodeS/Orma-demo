@@ -108,7 +108,23 @@ function medicineSegments(tokens: string[]): string[][] {
     // ends in "-ും" (and): "ഒരു ഗുളികയും ഒരു സിറപ്പും" is two.
     const listed = tokens[heads[k - 1]].endsWith("ും");
     if (beforeIsNumber && h - 2 === heads[k - 1] && !listed) continue;
-    const start = h - 1 > heads[k - 1] && !beforeIsNumber && !notAName(before) ? h - 1 : h;
+    let start = h - 1 > heads[k - 1] && !beforeIsNumber && !notAName(before) ? h - 1 : h;
+    // "… രണ്ടു നേരം വെള്ള ഗുളിക എടുക്കാനും മൂന്നു നേരം മഞ്ഞ ഗുളിക": a count
+    // said just before a tablet's name is that tablet's, not the previous one's.
+    const t1 = tokens[start - 1];
+    const t2 = tokens[start - 2];
+    // Only when she is clearly saying counts before names: an "and" ("-ും",
+    // "എടുക്കാനും") closes the previous tablet, or the previous tablet itself
+    // had its count in front ("രണ്ടു നേരം വെള്ള ഗുളിക"). Otherwise the count
+    // follows its tablet: "വെള്ള ഗുളിക ഒരു നേരമാക്കി പിങ്ക് ഗുളിക നിർത്തി".
+    const between = tokens.slice(heads[k - 1] + 1, Math.max(heads[k - 1] + 1, start - 2));
+    const prevStart = starts[starts.length - 1];
+    const prevHasCountBefore = tokens.slice(prevStart, heads[k - 1]).some((t, i, arr) => isTimesWord(t.replace(/^(ഒന്ന്|ഒരു|രണ്ടു|രണ്ട്|മൂന്നു|മൂന്ന്|നാല്)/, "")) && (isNumberWord(t) || isNumberWord(arr[i - 1])));
+    const countsFirst = between.some((t) => t.endsWith("ും")) || prevHasCountBefore;
+    if (countsFirst && t1 !== undefined && start - 1 > heads[k - 1]) {
+      if (isTimesWord(t1) && t2 !== undefined && start - 2 > heads[k - 1] && isNumberWord(t2)) start -= 2;
+      else if (isTimesWord(t1.replace(/^(ഒന്ന്|ഒരു|രണ്ടു|രണ്ട്|മൂന്നു|മൂന്ന്|നാല്)/, "")) && isNumberWord(t1)) start -= 1;
+    }
     starts.push(start);
   }
   return starts.map((s, k) => tokens.slice(s, starts[k + 1] ?? tokens.length));
