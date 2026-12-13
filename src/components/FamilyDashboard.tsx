@@ -21,6 +21,7 @@ import { NoteRecorder } from "./NoteRecorder";
 import { compareVisits, type Change } from "@/lib/changes";
 import { doctorNote, sampleWeek } from "@/lib/checkin";
 import { saveCall } from "@/lib/history";
+import { emptyRecord as emptyRecordForSample } from "@/lib/types";
 
 /**
  * The family's side: English, read at leisure, on any phone or laptop.
@@ -120,6 +121,10 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
             Go to the patient&apos;s call
             <Icon name="arrowRight" size={18} className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>
+          {/* Check-ins can come before any visit call: show them anyway. */}
+          {calls.some((c) => c.kind === "checkin") && (
+            <HowSheIs calls={calls} who={patient.callsThem} record={emptyRecordForSample} />
+          )}
         </section>
       ) : (
         <>

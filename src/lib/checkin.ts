@@ -41,7 +41,7 @@ const EN_LABELS: Array<[RegExp, string]> = [
   [/\b(vomit|vomiting|vomited|threw up|throwing up)\b/i, "vomiting"],
   [/\b(nausea|nauseous|feel like vomiting)\b/i, "nausea"],
   [/\b(fever|feverish|temperature)\b/i, "fever"],
-  [/\b(tired|tiredness|weak|weakness|no energy|exhausted|fatigue)\b/i, "tiredness"],
+  [/\b(tired|tiring|tiredness|weak|weakness|no energy|exhausted|fatigue|fatigued|drowsy|sleepy)\b/i, "tiredness"],
   [/\b(swelling|swollen)\b/i, "swelling"],
   [/\b(rash|itching|itchy)\b/i, "rash or itching"],
   [/\b(bleeding|blood)\b/i, "bleeding"],
