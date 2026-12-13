@@ -7,6 +7,7 @@
 import { bindCall, createContext } from "@/lib/server/phone";
 import { placeCall, publicBase } from "@/lib/server/exotel";
 import type { CallKind } from "@/lib/history";
+import type { DoseEvent } from "@/lib/ask";
 import { emptyRecord, type VisitRecord } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -23,12 +24,12 @@ export async function POST(request: Request) {
   }
   const base = publicBase();
   if (!base) return Response.json({ ok: false, error: "Set PUBLIC_URL in .env to your tunnel address, then restart." });
-  const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string; lang?: string };
-  const kind: CallKind = body.kind === "dose" ? "dose" : body.kind === "checkin" ? "checkin" : "visit";
+  const body = (await request.json().catch(() => ({}))) as { kind?: CallKind; record?: VisitRecord; to?: string; lang?: string; doses?: DoseEvent[] };
+  const kind: CallKind = body.kind === "dose" ? "dose" : body.kind === "checkin" ? "checkin" : body.kind === "ask" ? "ask" : "visit";
   const to = (body.to ?? "").trim();
   if (!to) return Response.json({ ok: false, error: "Add the patient's phone number first (Family dashboard → Edit)." });
 
-  const ctx = createContext(kind, body.record && Array.isArray(body.record.medicines) ? body.record : emptyRecord, to, body.lang === "en" ? "en" : "ml");
+  const ctx = createContext(kind, body.record && Array.isArray(body.record.medicines) ? body.record : emptyRecord, to, body.lang === "en" ? "en" : "ml", Array.isArray(body.doses) ? body.doses.slice(-60) : undefined);
   const key = process.env.ORMA_LINE_KEY ? `?key=${process.env.ORMA_LINE_KEY}` : "";
   const placed = await placeCall(to, ctx.id, `${base}/api/exotel/status${key}`);
   if (placed.ok && placed.sid) bindCall(placed.sid, ctx.id);

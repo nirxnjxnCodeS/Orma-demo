@@ -16,6 +16,7 @@ import { extract } from "./extract";
 import { carryForward } from "./changes";
 import { referTo, tookItEn, tookIt } from "./englishInput";
 import { buildCheckIn, checkinSymptoms, readSince, type CheckIn } from "./checkin";
+import { answer, intentOf, LINES, type AskContext } from "./ask";
 import { emptyRecord, type VisitRecord } from "./types";
 import type { Phase } from "./machine";
 import type { CallIO } from "./io";
@@ -299,4 +300,50 @@ export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise
   await io.say(checkin.symptoms.length === 0 && (checkin.readings ?? []).length === 0 ? STRINGS.checkin.glad : STRINGS.checkin.close);
   hooks.onPhase?.("SUMMARY");
   return checkin;
+}
+
+/**
+ * "Ask Orma": she calls and asks. Orma answers from her record, then asks
+ * "anything else?" until she's done. Three tries without a usable question
+ * (silence or something Orma can't place) and it says what she can ask, then
+ * closes politely. A warning sign tells the family at once.
+ */
+export async function runAskFlow(
+  io: CallIO,
+  ctx: AskContext,
+  hooks: FlowHooks = {},
+): Promise<{ questions: string[]; forDoctor: string[]; urgent: boolean }> {
+  hooks.onPhase?.("CONFIRMING");
+  const questions: string[] = [];
+  const forDoctor: string[] = [];
+  let urgent = false;
+  let last: { ml: string; en: string } = LINES.opening;
+  let misses = 0;
+  await io.say(LINES.opening);
+  for (let turn = 0; turn < 8; turn += 1) {
+    const heard = await io.listen(turn === 0 ? "ask-open" : "ask-more", 0);
+    const intent = intentOf(heard, ctx.record.medicines);
+    if (intent === "repeat") {
+      await io.say(last);
+      continue;
+    }
+    if (intent === "empty" || intent === "help") {
+      misses += 1;
+      if (misses >= 3) break;
+      await io.say(intent === "empty" && misses === 1 ? STRINGS.confirm.didntCatch : LINES.help);
+      continue;
+    }
+    misses = 0;
+    const a = answer(heard, ctx);
+    if (a.end) break;
+    questions.push(heard.trim());
+    if (a.forDoctor) forDoctor.push(a.forDoctor);
+    if (a.urgent) urgent = true;
+    last = { ml: a.ml, en: a.en };
+    await io.say(last);
+    await io.say(LINES.more);
+  }
+  await io.say(LINES.bye);
+  hooks.onPhase?.("SUMMARY");
+  return { questions, forDoctor, urgent };
 }

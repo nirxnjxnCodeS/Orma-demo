@@ -232,8 +232,19 @@ function fmtDay(ms: number) {
 function CheckinNote({ calls, title }: { calls: CallLog[]; title: string }) {
   const note = doctorNote(calls);
   const days = note.days.filter((d) => d.symptoms.length > 0 || d.doses.missed > 0);
-  if (days.length === 0 && note.patterns.length === 0) return null;
+  if (days.length === 0 && note.patterns.length === 0 && note.questions.length === 0) return null;
   return (
+    <>
+    {note.questions.length > 0 && (
+      <section className="mt-8 border-t border-rule pt-5">
+        <h2 className="font-serif text-[1.4rem] font-semibold">Questions she asked, for you</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-[0.98rem]">
+          {note.questions.map((q, i) => (
+            <li key={i}>{q.day}: “<En text={q.text} />”</li>
+          ))}
+        </ul>
+      </section>
+    )}
                 <section className="mt-8 border-t border-rule pt-5">
                   <h2 className="font-serif text-[1.4rem] font-semibold">{title}</h2>
                   <p className="text-[0.85rem] text-ink-2">From daily check-in calls and dose reminders. Her words, by day. No interpretation.</p>
@@ -268,5 +279,6 @@ function CheckinNote({ calls, title }: { calls: CallLog[]; title: string }) {
                     </tbody>
                   </table>
                 </section>
+    </>
   );
 }

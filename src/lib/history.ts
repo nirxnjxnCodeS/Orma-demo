@@ -9,7 +9,7 @@
 import type { VisitRecord } from "./types";
 import type { CheckIn } from "./checkin";
 
-export type CallKind = "visit" | "dose" | "previsit" | "checkin";
+export type CallKind = "visit" | "dose" | "previsit" | "checkin" | "ask";
 
 export type Line = {
   who: "orma" | "patient";
@@ -32,6 +32,8 @@ export type CallLog = {
   endedEarly: boolean;
   /** Daily check-in: what she said about how she feels. */
   checkin?: CheckIn;
+  /** "Ask Orma": what she asked, and what was saved for her doctor. */
+  ask?: { questions: string[]; forDoctor: string[]; urgent: boolean };
   /** Part of the sample week shown on the dashboard, not a real call. */
   sample?: boolean;
 };

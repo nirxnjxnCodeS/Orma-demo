@@ -15,7 +15,8 @@ import type { CallKind, CallLog, Line } from "@/lib/history";
 import type { Question } from "@/lib/conversation";
 import type { Phase } from "@/lib/machine";
 import { emptyRecord, type VisitRecord } from "@/lib/types";
-import { runCheckinFlow, runDoseFlow, runVisitFlow } from "@/lib/flows";
+import { runAskFlow, runCheckinFlow, runDoseFlow, runVisitFlow } from "@/lib/flows";
+import type { DoseEvent } from "@/lib/ask";
 import type { CheckIn } from "@/lib/checkin";
 
 /** What the dashboard knew when it asked for the call. */
@@ -29,6 +30,8 @@ export type CallContext = {
   lang?: CallLang;
   /** Set when the call ended before Orma's line connected: busy, no answer, a wrong Voicebot URL. */
   failure?: string;
+  /** "Ask Orma": the reminder log the dashboard sent, so "did I take it?" can be answered. */
+  doses?: DoseEvent[];
 };
 
 export type LiveState = {
@@ -119,7 +122,10 @@ class PhoneSession {
       },
     };
     try {
-      if (this.ctx.kind === "checkin") {
+      if (this.ctx.kind === "ask") {
+        this.ask = await runAskFlow(io, { record: this.ctx.record, doses: this.ctx.doses ?? [], now: new Date() }, hooks);
+        this.familyNotified = this.ask.urgent;
+      } else if (this.ctx.kind === "checkin") {
         this.checkin = await runCheckinFlow(io, hooks);
         this.familyNotified = this.checkin.level === "now" || this.checkin.level === "today";
       } else if (this.ctx.kind === "dose") {
@@ -139,6 +145,7 @@ class PhoneSession {
   }
 
   checkin: CheckIn | undefined;
+  ask: { questions: string[]; forDoctor: string[]; urgent: boolean } | undefined;
 
   finish(early = false) {
     if (this.done) return;
@@ -188,6 +195,7 @@ class PhoneSession {
       mode: "phone",
       endedEarly: this.endedEarly,
       checkin: this.checkin,
+      ask: this.ask,
     };
   }
 
@@ -250,8 +258,8 @@ export function failCall(callSid: string, status: string): void {
           : "The call connected but Orma's line didn't. Check the tunnel address and the Voicebot URL in Exotel.";
 }
 
-export function createContext(kind: CallKind, record: VisitRecord, to: string, lang: CallLang = "ml"): CallContext {
-  const ctx = { id: randomUUID().slice(0, 12), kind, record, to, createdAt: Date.now(), lang };
+export function createContext(kind: CallKind, record: VisitRecord, to: string, lang: CallLang = "ml", doses?: DoseEvent[]): CallContext {
+  const ctx = { id: randomUUID().slice(0, 12), kind, record, to, createdAt: Date.now(), lang, doses };
   store().contexts.set(ctx.id, ctx);
   return ctx;
 }
