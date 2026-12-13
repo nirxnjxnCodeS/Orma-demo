@@ -5,6 +5,7 @@ import { STRINGS } from "@/strings";
 import { useCall } from "@/lib/useCall";
 import { loadPatient, DEFAULT_PATIENT, PATIENT_EVENT, type Patient } from "@/lib/history";
 import { Halo } from "./Halo";
+import { photoKey, usePhotos } from "@/lib/photos";
 import { CallTimer } from "./CallTimer";
 import { DebugReadout } from "./DebugReadout";
 import { MedicineCard } from "./MedicineCard";
@@ -81,6 +82,12 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { phase, record, lines, mode, kind, listening, problem, interim, hint } = view;
+  const photos = usePhotos();
+  // The tablet the dose call is about: the same choice runDoseFlow makes.
+  const doseTarget =
+    record.medicines.find((m) => m.status !== "stopped" && m.confirmation === "confirmed") ??
+    record.medicines.find((m) => m.status !== "stopped") ??
+    null;
   // SUMMARY means Orma has said goodbye: the call is over.
   const finished = phase === "SUMMARY" || phase === "ENDED";
   const idle = phase === "IDLE" || finished;
@@ -175,6 +182,18 @@ export function PatientCall({ onOpenDashboard }: { onOpenDashboard: () => void }
                       ? "Start a new visit call, or try one of the reminder calls."
                       : `${patient.name} has just left the doctor, and calls Orma to tell it what the doctor said.`}
                   </p>
+                </div>
+              )}
+
+              {/* Dose reminder: the family's photo of this tablet, big, so she knows which one. */}
+              {live && kind === "dose" && doseTarget && photos[photoKey(doseTarget)] && (
+                <div className="animate-rise mx-auto w-full max-w-[17rem] overflow-hidden rounded-2xl border border-halo/40 bg-white/[0.04]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photos[photoKey(doseTarget)]} alt={`Photo of ${doseTarget.spokenName}`} className="aspect-[4/3] w-full object-cover" />
+                  <div className="px-4 py-2.5 text-center">
+                    <p className="text-[0.75rem] font-bold tracking-wide text-halo uppercase">This one now</p>
+                    <p lang="ml" className="text-[1.05rem] text-call-fg">{doseTarget.label ?? doseTarget.spokenName}</p>
+                  </div>
                 </div>
               )}
 

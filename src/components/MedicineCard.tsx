@@ -32,6 +32,8 @@ export function MedicineCard({
   question = null,
   variant = "call",
   showCheck = true,
+  photo = null,
+  onPhoto,
 }: {
   m: Medicine;
   /** Orma is asking about this row right now (either question). */
@@ -43,6 +45,10 @@ export function MedicineCard({
   /** "call": full row with details. "compact": the dashboard's shorter row. */
   variant?: "call" | "compact";
   showCheck?: boolean;
+  /** The family's photo of this strip, if they took one. */
+  photo?: string | null;
+  /** Dashboard only: the family adds or changes the photo. */
+  onPhoto?: (file: File) => void;
 }) {
   const c: Check = asking ? "asking" : check(m);
   const stopped = m.status === "stopped";
@@ -68,7 +74,30 @@ export function MedicineCard({
     return (
       <li className="animate-rise border-b border-rule py-5 first:border-t" style={{ animationDelay: delay }}>
         <div className="flex items-start justify-between gap-4">
-          {name}
+          <div className="flex min-w-0 items-start gap-4">
+            {onPhoto && (
+              <label className="group relative grid size-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-ink-3 bg-wash text-center text-[0.68rem] leading-tight text-ink-2 hover:border-ink">
+                {photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photo} alt={`Photo of ${m.spokenName}`} className="size-full object-cover" />
+                ) : (
+                  <span className="px-1">+ Photo of the strip</span>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onPhoto(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+            {name}
+          </div>
           <StatusWord status={m.status} />
         </div>
         {!stopped && <Details m={m} inline />}

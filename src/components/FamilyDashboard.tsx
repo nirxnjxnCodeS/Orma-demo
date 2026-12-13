@@ -20,6 +20,8 @@ import { Reveal } from "./Ink";
 import { NoteRecorder } from "./NoteRecorder";
 import { compareVisits, type Change } from "@/lib/changes";
 import { doctorNote, sampleWeek } from "@/lib/checkin";
+import { photoKey, savePhoto, shrinkImage, usePhotos } from "@/lib/photos";
+import { doctorNoteText, familySummary, whatsappLink } from "@/lib/share";
 import { saveCall } from "@/lib/history";
 import { emptyRecord as emptyRecordForSample } from "@/lib/types";
 
@@ -53,6 +55,16 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const photos = usePhotos();
+  const [photoProblem, setPhotoProblem] = useState<string | null>(null);
+  const addPhoto = async (key: string, file: File) => {
+    try {
+      const ok = savePhoto(key, await shrinkImage(file));
+      setPhotoProblem(ok ? null : "This browser is out of space for photos. Remove an old one first.");
+    } catch (e) {
+      setPhotoProblem((e as Error).message);
+    }
+  };
 
   useEffect(() => {
     const sync = () => {
@@ -223,9 +235,20 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
               </p>
               <ul className="mt-5">
                 {latest.record.medicines.map((m, i) => (
-                  <MedicineCard key={m.id} m={m} index={i} variant="compact" />
+                  <MedicineCard
+                    key={m.id}
+                    m={m}
+                    index={i}
+                    variant="compact"
+                    photo={photos[photoKey(m)] ?? null}
+                    onPhoto={(f) => void addPhoto(photoKey(m), f)}
+                  />
                 ))}
               </ul>
+              <p className="mt-3 text-[0.88rem] text-ink-3">
+                Tap a box to photograph each strip once. Orma shows that photo when it calls about that tablet, and her own words stay the name.
+              </p>
+              {photoProblem && <p className="mt-1 text-[0.88rem] text-st-stopped">{photoProblem}</p>}
             </section>
 
             <section>
@@ -393,6 +416,22 @@ function Hero({
   );
 }
 
+/** WhatsApp: opens with the message filled in; the family picks who it goes to. */
+function ShareLinks({ calls }: { calls: CallLog[] }) {
+  const patient = loadPatient();
+  const cls = "inline-flex items-center gap-2 rounded-full border border-ok/50 px-4 py-1.5 text-[0.9rem] font-bold text-ok hover:bg-ok/[0.06]";
+  return (
+    <>
+      <a className={cls} href={whatsappLink(familySummary(calls, patient))} target="_blank" rel="noopener">
+        WhatsApp: today&apos;s summary
+      </a>
+      <a className={cls} href={whatsappLink(doctorNoteText(calls, patient))} target="_blank" rel="noopener">
+        WhatsApp: note for the doctor
+      </a>
+    </>
+  );
+}
+
 /** The record the patient hands the doctor, opened in its own printable page. */
 function PrintLink() {
   return (
@@ -465,6 +504,7 @@ function HowSheIs({ calls, who, record }: { calls: CallLog[]; who: string; recor
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
         <PrintLink />
+        <ShareLinks calls={calls} />
         {!hasSample && (
           <button
             type="button"
