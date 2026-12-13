@@ -400,8 +400,8 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
       let laters = 0;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await io.say({
-          ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.spokenName),
-          en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.spokenName)),
+          ml: STRINGS.doseCall.opening.ml.replaceAll("{name}", target.label ?? target.spokenName),
+          en: STRINGS.doseCall.opening.en.replaceAll("{name}", referTo(target.label ?? target.spokenName)),
         });
         const answer = await io.listen(`dose-${target.id}`, attempt);
         if (tookIt(answer)) {
