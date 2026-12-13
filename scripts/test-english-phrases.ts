@@ -1,6 +1,6 @@
 // Manjusha's 1000 English phrases (test/english-phrases.json). Run: npm run test:english-phrases
 import { readFileSync } from "node:fs";
-import { extract } from "../src/lib/extract.ts";
+import { extract } from "../src/lib/extract";
 
 type P = { id: string; type: string; what: string; said: string; medicines: number; status: string; names: string[]; dose: string; timing: string[]; tests: string[]; next: string; should: string };
 const phrases: P[] = JSON.parse(readFileSync(new URL("../test/english-phrases.json", import.meta.url), "utf8"));
