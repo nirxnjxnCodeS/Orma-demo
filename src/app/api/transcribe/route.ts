@@ -9,11 +9,13 @@
  * With no key this returns the seed transcript, so the flow still runs.
  */
 
+import { fromOrma, notFromOrma } from "@/lib/server/guard";
 import { STRINGS } from "@/strings";
 
 const SARVAM_URL = "https://api.sarvam.ai/speech-to-text";
 
 export async function POST(request: Request) {
+  if (!fromOrma(request)) return notFromOrma();
   const key = process.env.SARVAM_API_KEY;
   if (!key) {
     return Response.json({

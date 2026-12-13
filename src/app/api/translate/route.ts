@@ -10,7 +10,9 @@
 
 const SARVAM_URL = "https://api.sarvam.ai/translate";
 
+import { fromOrma, notFromOrma } from "@/lib/server/guard";
 export async function POST(request: Request) {
+  if (!fromOrma(request)) return notFromOrma();
   const key = process.env.SARVAM_API_KEY;
   if (!key) return Response.json({ translated: null, keyMissing: true });
 
