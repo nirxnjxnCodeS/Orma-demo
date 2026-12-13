@@ -262,7 +262,7 @@ export function mentionsSymptom(text: string): boolean {
   });
   if (ml) return true;
   if (!SYMPTOM_EN.test(text)) return false;
-  const purpose = /\b(for|if|when|in case of)\s+(there is\s+|i have\s+)?(pain|fever|headache|vomiting)|\b(pain|fever|headache)\s+(tablet|pill|medicine|comes|is there)/i;
+  const purpose = /\b(for|if|when|whenever|in case of)\s+(there is\s+|there's\s+|i have\s+|you have\s+|she has\s+|i get\s+|you get\s+)?(a\s+|an\s+)?(pain|fever|headache|vomiting|cold|cough)|\b(pain|fever|headache)\s+(tablet|pill|medicine|comes|is there)/i;
   // "The doctor told me to watch for symptoms such as breathing issues": advice, not how she feels.
   const advice = /\b(keep an eye|watch (out )?for|look out for|if any|may come|such as|in case|doctor (said|told|asked))\b/i;
   const personal = /\b(i have|i feel|i'm|i am|feeling|since)\b/i.test(text);
@@ -340,7 +340,7 @@ export function isRepeatRequest(text: string): boolean {
 /** Taken once a week, or only when needed: no daily "how many times?" and no daily reminder. */
 export function whenKind(text: string): "weekly" | "as_needed" | null {
   if (/(ആഴ്ചയിൽ|ആഴ്ചയില്|once a week|weekly|every week)/i.test(text)) return "weekly";
-  if (/(ആവശ്യമുള്ളപ്പോൾ|ഉള്ളപ്പോൾ|ഉള്ളപ്പൊ|വരുമ്പോൾ|when needed|as needed|if needed|sos|when (there is )?(pain|fever))/i.test(text)) return "as_needed";
+  if (/(ആവശ്യമുള്ളപ്പോൾ|ഉള്ളപ്പോൾ|ഉള്ളപ്പൊ|വരുമ്പോൾ|when needed|as needed|if needed|sos|when (there is |there's )?(a |an )?(pain|fever|headache))/i.test(text)) return "as_needed";
   return null;
 }
 

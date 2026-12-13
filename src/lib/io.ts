@@ -226,7 +226,8 @@ export function createLiveIO(
       // Open questions ("what did the doctor say?") get long pauses and up to
       // 27 s (Saarika's limit is 30). A short answer ("twice a day") ends sooner.
       const open = !key || OPEN_KEYS.some((k) => key.startsWith(k));
-      const quietFor = open ? 4000 : 2500;
+      // The first account of the visit is long and full of pauses: wait longest there.
+      const quietFor = key === "utterance" ? 6000 : open ? 4000 : 2500;
       const hardStop = Date.now() + (open ? 27000 : 12000);
       let lastVoice = Date.now();
       let peak = 0;
@@ -236,7 +237,8 @@ export function createLiveIO(
         const level = rms();
         // Once she has spoken, chatter well below her own voice counts as
         // quiet: in a crowded room the room never goes silent.
-        const bar = spoke ? Math.max(threshold, peak * 0.35) : threshold;
+        // Her voice drops as she goes on: a softer phrase is still her, not the room.
+        const bar = spoke ? Math.max(threshold, peak * (open ? 0.2 : 0.35)) : threshold;
         if (level > bar) {
           lastVoice = Date.now();
           if (level > threshold) {
