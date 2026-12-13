@@ -359,6 +359,10 @@ function markCollisions(medicines: Medicine[]): void {
 export function extract(transcript: string): VisitRecord {
   // Someone speaking English (a mentor, a caregiver): same record, English reader.
   if (isEnglishText(transcript)) return extractEnglish(transcript);
+  // "ഡോളർ 650", "dollar 650", "$650": speech-to-text for Dolo 650.
+  transcript = transcript
+    .replace(/\$\s*650/g, "ഡോളോ 650")
+    .replace(/(ഡോളർ|ഡോളറ്|ഡോലോ|ഡോളൊ|ഡോളോ|dollar|dollo|dolo)\s*-?\s*650/gi, "ഡോളോ 650");
 
   const record: VisitRecord = {
     ...emptyRecord,
