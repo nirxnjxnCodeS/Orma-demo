@@ -122,9 +122,7 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
             <Icon name="arrowRight" size={18} className="transition-transform duration-300 group-hover:translate-x-1" />
           </button>
           {/* Check-ins can come before any visit call: show them anyway. */}
-          {calls.some((c) => c.kind === "checkin") && (
-            <HowSheIs calls={calls} who={patient.callsThem} record={emptyRecordForSample} />
-          )}
+          <HowSheIs calls={calls} who={patient.callsThem} record={emptyRecordForSample} />
         </section>
       ) : (
         <>
