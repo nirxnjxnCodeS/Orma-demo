@@ -3,11 +3,11 @@
  * browser. Copy over any finished phone call it doesn't have yet.
  */
 
-import { loadCalls, saveCall, type CallLog } from "./history";
+import { loadCalls, saveCall, type CallLog, clearedAt } from "./history";
 
 export async function syncPhoneCalls(): Promise<void> {
   try {
-    const res = await fetch("/api/phone/calls?since=0", { cache: "no-store" });
+    const res = await fetch(`/api/phone/calls?since=${clearedAt()}`, { cache: "no-store" });
     if (!res.ok) return;
     const { calls } = (await res.json()) as { calls: CallLog[] };
     const have = new Set(loadCalls().map((c) => c.id));

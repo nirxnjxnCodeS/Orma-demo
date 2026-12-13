@@ -93,6 +93,14 @@ export function useCall(haloRef: React.RefObject<HTMLDivElement | null>) {
     const last = lastVisitRecord();
     if (last) setRecord((r) => (r.medicines.length ? r : last));
   }, []);
+  // "Clear demo history" on the dashboard empties this screen too.
+  useEffect(() => {
+    const onHistory = () => {
+      if (loadCalls().length === 0) setRecord(emptyRecord);
+    };
+    window.addEventListener("orma:history", onHistory);
+    return () => window.removeEventListener("orma:history", onHistory);
+  }, []);
   const [askingId, setAskingId] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
