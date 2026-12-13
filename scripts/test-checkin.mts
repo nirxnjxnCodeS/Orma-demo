@@ -15,6 +15,8 @@ async function call(answers: string[]) {
 { const { c } = await call(["No pain, just tired", "for two days", "same"]); ok("'no pain' is not pain", c.symptoms.join() === "tiredness", JSON.stringify(c)); }
 { const { c } = await call(["തലകറക്കം ഉണ്ട്", "ഇന്നലെ മുതൽ", "കൂടുതലാണ്"]); ok("Malayalam: dizziness, since, worse", c.symptoms.join() === "dizziness" && c.since === "ഇന്നലെ മുതൽ" && c.trend === "worse", JSON.stringify(c)); }
 { const { c } = await call(["നെഞ്ചുവേദന ഉണ്ട്", "ഇന്ന് രാവിലെ", "കൂടുതലാണ്"]); ok("Malayalam chest pain is urgent", c.urgent, JSON.stringify(c)); }
+{ const { c, said } = await call(["I am not feeling that great. I had some breathing issues at 11 to 12 in the morning, but it got calmed down after a while. Then I had a slight pain in my left arm.", "Only today it came."]); ok("live demo 13 Dec: breathing issues + left arm pain are urgent", c.symptoms.includes("breathlessness") && c.symptoms.includes("left arm pain") && c.urgent && said.some((s) => /108/.test(s)), JSON.stringify(c)); }
+ok("Malayalam left arm pain", checkinSymptoms("ഇടത് കൈ വേദനയുണ്ട്").join() === "left arm pain", checkinSymptoms("ഇടത് കൈ വേദനയുണ്ട്").join());
 ok("'തലവേദന ഇല്ല' is not a headache", checkinSymptoms("തലവേദന ഇല്ല, ക്ഷീണം ഉണ്ട്").join() === "tiredness");
 const rec = extract("വെള്ള ഗുളിക രണ്ടു നേരം. പിങ്ക് ഗുളിക നിർത്തി.");
 const visit: any = { id: "v", kind: "visit", startedAt: Date.now() - 6 * 86400000, endedAt: 0, lines: [], record: rec, familyNotified: false, mode: "demo", endedEarly: false };

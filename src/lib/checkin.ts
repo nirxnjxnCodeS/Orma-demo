@@ -33,7 +33,8 @@ export type CheckIn = {
 /** English labels, in the same words the family dashboard uses. */
 const EN_LABELS: Array<[RegExp, string]> = [
   [/\bchest (pain|tight|heavy|hurts?)|pain in (my |the )?chest\b/i, "chest pain"],
-  [/\b(breathless|short of breath|can'?t breathe|difficulty breathing|breathing (problem|difficulty|issue))\b/i, "breathlessness"],
+  [/\b(breathless|breathlessness|short of breath|shortness of breath|can'?t breathe|couldn'?t breathe|cannot breathe|hard to breathe|difficulty (in )?breathing|trouble breathing|breathing (problems?|difficult(y|ies)|issues?|troubles?|trouble)|breathing was (hard|difficult)|gasping|wheezing)\b/i, "breathlessness"],
+  [/\b(left (arm|shoulder|jaw)( pain| ache|s? hurts?)?|pain in (my |the )?left (arm|shoulder|jaw))\b/i, "left arm pain"],
   [/\b(faint|fainted|blacked out|passed out)\b/i, "fainting"],
   [/\b(fell|fall|slipped)\b/i, "a fall"],
   [/\b(dizzy|dizziness|giddy|giddiness|head (is )?spinning)\b/i, "dizziness"],
@@ -62,10 +63,16 @@ const ML_LABELS: Array<[string, string]> = [
   ["ഉറങ്ങാൻ പറ്റുന്നില്ല", "poor sleep"],
   ["വിശപ്പില്ല", "poor appetite"],
   ["ചുമ", "cough"],
+  ["ഇടത് കൈ", "left arm pain"],
+  ["ഇടതു കൈ", "left arm pain"],
+  ["ഇടത്തെ കൈ", "left arm pain"],
+  ["ഇടത്തേ കൈ", "left arm pain"],
+  ["ശ്വാസം കിട്ടുന്നില്ല", "breathlessness"],
+  ["ശ്വാസം കിട്ടാൻ", "breathlessness"],
 ];
 
 /** Warning signs: the family hears about these straight away, not at the next visit. */
-const URGENT = new Set(["chest pain", "breathlessness", "fainting", "a fall", "bleeding", "loss of consciousness", "breathing difficulty", "fall"]);
+const URGENT = new Set(["left arm pain", "chest pain", "breathlessness", "fainting", "a fall", "bleeding", "loss of consciousness", "breathing difficulty", "fall"]);
 
 const FINE_EN = /\b(fine|good|great|ok|okay|alright|all right|well|better|no problem|nothing|no issues?|not bad)\b/i;
 const FINE_ML = /(സുഖം|സുഖമാണ്|കുഴപ്പമില്ല|കുഴപ്പം ഇല്ല|നല്ലത്|നന്നായി|പ്രശ്നമില്ല|ഒന്നുമില്ല|ഒന്നും ഇല്ല)/;
@@ -88,6 +95,8 @@ export function checkinSymptoms(text: string): string[] {
         rest = rest.replace(re, " ");
       }
     }
+    // "I'm not feeling that great": checked before "not …" is stripped above.
+    if (/\b(not feeling (that |so |very |too )?(great|good|well)|unwell|feeling (sick|low|off)|not (so |too )?well)\b/i.test(text)) add("feeling unwell");
     return out;
   }
   for (const [stem, label] of ML_LABELS) if (text.includes(stem)) add(label);
@@ -95,7 +104,7 @@ export function checkinSymptoms(text: string): string[] {
   const negatedMl = text.split(/[,.]/).filter((c) => /(ഇല്ല|ില്ല)\s*$/.test(c.trim()) && !/(ഉറക്കമില്ല|വിശപ്പില്ല|പറ്റുന്നില്ല)/.test(c));
   const positive = negatedMl.reduce((t, c) => t.replace(c, " "), text);
   for (const l of symptomLabels(positive)) {
-    if (l === "pain" && out.includes("chest pain")) continue;
+    if (l === "pain" && (out.includes("chest pain") || out.includes("left arm pain"))) continue;
     add(l);
   }
   return out;
