@@ -19,7 +19,8 @@
     "test:english-phrases": "tsx scripts/test-english-phrases.ts",
     "test:ask": "tsx scripts/test-ask.mts",
     "test:voice": "tsx scripts/test-voice.mts",
-    "test:all": "tsx scripts/test-phrases.ts && tsx scripts/test-english-phrases.ts && tsx scripts/test-english.mts && tsx scripts/test-symptoms.mts && tsx scripts/test-checkin.mts && tsx scripts/test-ask.mts && tsx scripts/test-voice.mts && tsx scripts/test-audit.mts && tsx scripts/test-calls.mts"
+    "test:all": "tsx scripts/test-phrases.ts && tsx scripts/test-english-phrases.ts && tsx scripts/test-english.mts && tsx scripts/test-symptoms.mts && tsx scripts/test-checkin.mts && tsx scripts/test-ask.mts && tsx scripts/test-voice.mts && tsx scripts/test-audit.mts && tsx scripts/test-calls.mts && tsx scripts/test-four-changes.mts",
+    "test:four": "tsx scripts/test-four-changes.mts"
   },
   "dependencies": {
     "next": "^16.4.6",

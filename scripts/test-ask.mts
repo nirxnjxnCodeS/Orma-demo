@@ -68,7 +68,7 @@ const EN_INTENTS: Array<[string, string]> = [
   ["Can you repeat that?", "repeat"],
   ["", "empty"],
   ["The weather is nice today", "help"],
-  ["Hello", "help"],
+  ["Hello", "repeat"],
 ];
 const enMeds = en.medicines;
 for (const [q, want] of EN_INTENTS) {

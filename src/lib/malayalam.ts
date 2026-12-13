@@ -270,10 +270,71 @@ export function mentionsSymptom(text: string): boolean {
 }
 
 /** "ഒന്നുകൂടി പറയാമോ?", "എന്താ? മനസ്സിലായില്ല", "repeat that": she wants the question again. */
+const REPEAT_LEAD = new Set(["hello", "hmm", "hm", "oh", "orma", "dear", "ആ", "ഓ", "അമ്മേ", "മോളേ", "മോളെ", "ഹലോ", "ഉം", "ഓർമ്മ", "ഓർമ"]);
+const REPEAT_TAIL = new Set(["dear", "please", "orma", "മോളേ", "മോളെ", "കേട്ടോ", "ഓർമ്മ", "ഓർമ"]);
+const REPEAT_CORE = new RegExp(
+  "^(" +
+    [
+      // English: the whole reply is the request, nothing else follows.
+      "(sorry |excuse me |pardon me )?(what|huh|sorry|pardon|pardon me|excuse me|come again|again|what again)",
+      "(sorry |excuse me )?what (was that|did you (say|ask|just say)|is it|did you)",
+      "(sorry |hello )?(can|could|will) you (please )?(say|repeat) (that|it)( again| slowly| once more)?",
+      "(please )?(say|repeat) (that|it) (again|slowly|once more)",
+      "(can you |please )?(say it|speak|talk) (slowly|slower|louder|again)",
+      "(say|speak) (slowly|slower|louder)",
+      "slowly",
+      "(sorry |hello )?i (can't|cannot|can not|couldn't|didn't|did not) (hear|catch|get|understand)( you| that| it| what you said| what you asked)?",
+      "(sorry )?(didn't|did not|couldn't) (hear|catch|get|understand)( you| that| it)?",
+      "(please )?repeat( that| it| again| the question)?",
+      "can you repeat( that| it| the question)?",
+      "(say it |tell me )?(once more|one more time)",
+      "again please",
+      "hello what",
+      "not clear",
+      // Malayalam.
+      "എന്താ|എന്ത്|എന്തോ|എന്താന്ന്|എന്തുവാ|എന്നാ",
+      "(എന്താ|എന്ത്) (പറഞ്ഞേ|പറഞ്ഞത്|പറഞ്ഞു|ചോദിച്ചേ|ചോദിച്ചത്|കേട്ടില്ല)",
+      "(എന്ത് )?കേട്ടില്ല|ഒന്നും കേട്ടില്ല|ശരിക്ക് കേട്ടില്ല",
+      "പതുക്കെ (പറയൂ|പറ|പറയാമോ|പറയുമോ)",
+      "(പിന്നെയും|ഒന്നുകൂടി|ഒന്നൂടെ|ഒന്നൂടി|ഒന്നു കൂടി|ഒന്നുകൂടെ)( ഒന്ന്)?( പതുക്കെ)?( (പറ|പറയൂ|പറയാമോ|പറയുമോ|പറഞ്ഞേ|ചോദിക്കൂ|ചോദിക്കാമോ))?",
+      "((എനിക്ക്|ഒന്നും|ചോദിച്ചത്|പറഞ്ഞത്) )?(മനസ്സിലായില്ല|മനസിലായില്ല)േ?",
+      // Manglish.
+      "manassilayilla|manasilayilla|enthaa?|entha|enthu|kettilla|onnu koodi( parayamo| parayu| para)?|onnoode( parayamo)?|pathukke parayu",
+    ].join("|") +
+    ")$",
+  "i",
+);
+
+/** "എന്താ?", "Sorry dear, can you say it slowly?": she wants the question again.
+ *  Only when the reply is nothing but the request. "Repeat the blood test" or
+ *  "one more time at night" carries an answer, so it is not a repeat. */
 export function isRepeatRequest(text: string): boolean {
-  return /(ഒന്നുകൂടി|ഒന്നൂടെ|ഒന്നൂടി|മനസ്സിലായില്ല|മനസിലായില്ല|പിന്നെയും പറ|^എന്താ\??$|^എന്ത്\??$|repeat|say (that|it) again|pardon|come again|didn't (get|understand)|^what\??$|^sorry\?$|^(sorry|excuse me),? (what|come again)|^huh\??$|^again\??$|one more time|^what did you say)/i.test(
-    text.trim().replace(/[.!]+$/, ""),
-  );
+  let words = text
+    .toLowerCase()
+    .replace(/[’`]/g, "'")
+    .replace(/[.,!?।…]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.join(" ") === "sorry dear") return true;
+  // "sorry dear" up front is a vocative, not the request.
+  for (let changed = true; changed && words.length > 1; ) {
+    changed = false;
+    if (words[0] === "sorry" && words[1] === "dear") { words = words.slice(2); changed = true; continue; }
+    if (REPEAT_LEAD.has(words[0]) || /^h+m+$/.test(words[0])) { words = words.slice(1); changed = true; continue; }
+    if (REPEAT_TAIL.has(words[words.length - 1])) { words = words.slice(0, -1); changed = true; }
+  }
+  if (!words.length) return false;
+  if (words.join(" ") === "sorry dear") return true;
+  const t = words.join(" ");
+  if (REPEAT_LEAD.has(t) && !["hello", "ഹലോ"].includes(t)) return false; // a bare "ആ" is a yes
+  if (t === "hello" || t === "ഹലോ") return true;
+  if (REPEAT_CORE.test(t)) return true;
+  // Two requests in a row: "എന്താ? മനസ്സിലായില്ല", "what? I didn't hear".
+  for (let i = 1; i < words.length; i++) {
+    if (REPEAT_CORE.test(words.slice(0, i).join(" ")) && REPEAT_CORE.test(words.slice(i).join(" "))) return true;
+  }
+  return false;
 }
 
 /** Taken once a week, or only when needed: no daily "how many times?" and no daily reminder. */
@@ -330,4 +391,10 @@ export function symptomLabels(text: string): string[] {
     }
   }
   return out;
+}
+/** A hum or a sound, not words: "ഉം", "hmm", "ആ". Treated like silence. */
+export function isNoise(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[.,!?।…]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return true;
+  return t.split(" ").every((w) => /^(ഉം+|ഹും+|ഹ്മ്+|ഹ്(മ്)+|മ്+|ആ+|ഓ+|ഏ+|അ+|ഹാ+|h+m+|m+|mm+|uh+|um+|ah+|oh+|eh+|er+|hm+)$/.test(w));
 }

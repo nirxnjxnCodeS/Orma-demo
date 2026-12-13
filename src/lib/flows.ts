@@ -10,7 +10,7 @@
  */
 
 import { STRINGS } from "@/strings";
-import { isFiller, isRepeatRequest } from "./malayalam";
+import { isFiller, isNoise, isRepeatRequest } from "./malayalam";
 import { applyAnswer, extraAfterNothing, gentle, keepWhatSheSaid, nextQuestion, recapLines, saysNothingMore, type Question } from "./conversation";
 import { extract } from "./extract";
 import { carryForward } from "./changes";
@@ -316,11 +316,12 @@ export async function runCheckinFlow(io: CallIO, hooks: FlowHooks = {}): Promise
       await io.say({ ...line, slow: true });
       a = await io.listen(key, 0);
     }
-    if (!a.trim()) {
+    if (!a.trim() || isNoise(a)) {
       await io.say({ ...STRINGS.confirm.didntCatch, slow: true });
       await io.say({ ...line, slow: true });
       a = await io.listen(key, 1);
     }
+    if (isNoise(a)) a = "";
     if (a.trim()) answers.push(a);
     return a;
   };

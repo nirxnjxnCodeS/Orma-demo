@@ -114,7 +114,16 @@ function painLabelsEn(text: string, have: string[]): string[] {
 }
 
 /** Labels and their levels for one piece of text. */
+/** "The tablet fell", "rain fell", "my grandson fell", "chest pain is gone now": not her warning sign. */
+function dropNotHers(text: string): string {
+  return text
+    .replace(/\b(the |my |a |her |his )?(tablets?|pills?|medicines?|capsules?|glasses|spectacles|specs|rain|leaves?|leaf|phone|cup|glass|bottle|book|remote|keys?|plate|it|they|things?|grandson|granddaughter|grandchild|son|daughter|child|kid|baby|husband|cat|dog|boy|girl|neighbou?r)\b(?:(?!\b(?:i|me|myself)\b)[^.!?,]){0,20}?\b(fell|falls|has fallen|had a fall|slipped)\b[^.!?,]*/gi, " ")
+    .replace(/\b(my |the )?[a-z ]{1,30}? (is|has|was|went) (now |all |completely )?(gone|over|settled|better|cleared|stopped|away)\b( now)?/gi, " ")
+    .replace(/(ഗുളിക|ഗുളിഗ|കണ്ണട|മോൻ|മോൾ|മകൻ|മകൾ|കുട്ടി|പേരക്കുട്ടി|ഫോൺ|ഇല|മഴ|ഗ്ലാസ്|കുപ്പി|പൂച്ച|പട്ടി)\S*(\s+(?!ഞാൻ)\S+){0,2}?\s+വീണു/g, " ");
+}
+
 export function readSymptoms(text: string): Array<{ label: string; level: Level }> {
+  text = dropNotHers(text);
   const found: Array<{ label: string; level: Level }> = [];
   const add = (label: string, level: Level) => {
     if (!found.some((f) => f.label === label)) found.push({ label, level });

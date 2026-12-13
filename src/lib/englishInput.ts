@@ -504,7 +504,7 @@ export function tookIt(answer: string): boolean {
   const ml = answer.normalize("NFC");
   if (/[\u0D00-\u0D7F]/.test(ml)) {
     if (/(ഇല്ല|ില്ല|ഇന്നലെ|മറന്ന|പിന്നെ|നാളെ|ഇല്ലാ|അല്ല)/.test(ml)) return false;
-    if (/(കഴിച്ചു|കഴിച്ച്)/.test(ml)) return true;
+    if (/(കഴിച്ചു|കഴിച്ച്|കഴിച്ചല്ലോ|കഴിച്ചതേ|കഴിച്ചതാ|കഴിച്ചത്)/.test(ml)) return true;
     return ml.split(/[\s.,!?]+/).some((t) => t === "ഉവ്വ്" || t === "അതെ");
   }
   return tookItEn(ml);
