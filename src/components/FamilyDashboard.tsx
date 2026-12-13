@@ -19,6 +19,8 @@ import { Icon } from "./Icon";
 import { Reveal } from "./Ink";
 import { NoteRecorder } from "./NoteRecorder";
 import { compareVisits, type Change } from "@/lib/changes";
+import { doctorNote, sampleWeek } from "@/lib/checkin";
+import { saveCall } from "@/lib/history";
 
 /**
  * The family's side: English, read at leisure, on any phone or laptop.
@@ -32,6 +34,7 @@ const KIND: Record<CallLog["kind"], { title: string; tag: string }> = {
   visit: { title: "Doctor-visit call", tag: "Visit" },
   dose: { title: "Dose reminder", tag: "Reminder" },
   previsit: { title: "Day-before-visit call", tag: "Reminder" },
+  checkin: { title: "Daily check-in", tag: "Check-in" },
 };
 
 const SLOTS: Slot[] = ["morning", "afternoon", "night"];
@@ -67,6 +70,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
   const missed = missedAlert && lastDose && missedAlert.id === lastDose.id ? missedAlert : null;
   const visits = newestFirst.filter((c) => c.kind === "visit" && c.record.medicines.length > 0);
   const previousVisit = visits[1] ?? null;
+  const lastCheckin = newestFirst.find((c) => c.kind === "checkin" && c.checkin) ?? null;
+  const urgentCheckin = lastCheckin?.checkin?.urgent && !lastCheckin.sample ? lastCheckin : null;
 
   const shown = newestFirst.filter((c) =>
     filter === "all" ? true : filter === "calls" ? c.kind === "visit" : c.kind !== "visit",
@@ -152,6 +157,31 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
             </section>
           )}
 
+          {urgentCheckin && (
+            <section className="animate-rise mt-10 max-w-[58rem] rounded-2xl border border-st-stopped/40 bg-st-stopped/[0.06] p-6" role="alert">
+              <p className="font-serif text-[1.6rem] leading-snug text-st-stopped">
+                {`${patient.callsThem} reported ${urgentCheckin.checkin!.symptoms.join(", ")} on the check-in at ${fmtTime(urgentCheckin.startedAt)}.`}
+              </p>
+              <ul className="mt-3 space-y-1">
+                {urgentCheckin.checkin!.said.map((m, i) => (
+                  <li key={i} className="text-[1.02rem] text-ink-2">“<En text={m} />”</li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[0.98rem] text-ink-2">
+                Orma told her to call her doctor or 108 if it gets worse. Orma doesn&apos;t give medical advice. Please call {patient.callsThem}
+                {patient.phone ? (
+                  <>
+                    {" "}on{" "}
+                    <a className="font-bold text-st-stopped underline underline-offset-4" href={`tel:${patient.phone.replace(/[^\d+]/g, "")}`}>
+                      {patient.phone}
+                    </a>
+                  </>
+                ) : null}
+                .
+              </p>
+            </section>
+          )}
+
           <Hero
             who={patient.callsThem}
             phone={patient.phone}
@@ -164,6 +194,8 @@ export function FamilyDashboard({ onOpenCall }: { onOpenCall: () => void }) {
           {previousVisit && visits[0] && (
             <SinceLastVisit previous={previousVisit} latest={visits[0]} who={patient.callsThem} />
           )}
+
+          <HowSheIs calls={calls} who={patient.callsThem} record={latest.record} />
 
           <Today record={latest.record} who={patient.callsThem} />
 
@@ -360,6 +392,75 @@ function PrintLink() {
       Print for the doctor
       <Icon name="arrowRight" size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
     </a>
+  );
+}
+
+/* ── How she's been: the daily check-ins ───────────────────────────────── */
+
+/**
+ * What she told Orma on the daily check-ins, newest first, and the facts the
+ * doctor note will carry: which symptoms came back on which days. Counts and
+ * dates only; never a cause.
+ */
+function HowSheIs({ calls, who, record }: { calls: CallLog[]; who: string; record: CallLog["record"] }) {
+  const checkins = [...calls].reverse().filter((c) => c.kind === "checkin" && c.checkin);
+  const note = doctorNote(calls);
+  const hasSample = calls.some((c) => c.sample);
+  return (
+    <section className="mt-20 max-w-4xl">
+      <h2 className="font-serif text-[1.9rem] font-semibold tracking-[-0.01em] text-ink">How {who} has been</h2>
+      <p className="mt-1 text-[0.95rem] text-ink-2">
+        From Orma&apos;s daily check-in calls: “How are you feeling today?” In her words, for the doctor.
+      </p>
+
+      {note.patterns.length > 0 && (
+        <ul className="mt-5 space-y-2 rounded-2xl border border-rule bg-wash/60 p-5">
+          {note.patterns.map((p, i) => (
+            <li key={i} className="flex gap-3 text-[1.02rem] text-ink">
+              <Icon name="arrowRight" size={16} className="mt-1 shrink-0 text-accent" />
+              {p}
+            </li>
+          ))}
+          <li className="pt-1 text-[0.88rem] text-ink-3">Orma notes what she said and when. It doesn&apos;t say what the cause is: that&apos;s for her doctor.</li>
+        </ul>
+      )}
+
+      <ul className="mt-5">
+        {checkins.slice(0, 7).map((c) => (
+          <li key={c.id} className="grid gap-x-6 gap-y-1 border-t border-rule py-4 sm:grid-cols-[9rem_1fr]">
+            <p className="text-[0.92rem] text-ink-2">
+              {fmtDate(c.startedAt)}
+              {c.sample && <span className="ml-2 text-[0.7rem] font-bold tracking-wide text-accent">SAMPLE</span>}
+            </p>
+            <div>
+              <p className={`font-semibold ${c.checkin!.urgent ? "text-st-stopped" : "text-ink"}`}>
+                {c.checkin!.symptoms.length > 0 ? c.checkin!.symptoms.join(", ").replace(/^[a-z]/, (x) => x.toUpperCase()) : "Feeling fine"}
+                {c.checkin!.trend && <span className="font-normal text-ink-2"> · {c.checkin!.trend === "worse" ? "worse than the day before" : c.checkin!.trend === "better" ? "better than the day before" : "same as the day before"}</span>}
+              </p>
+              {c.checkin!.said.length > 0 && (
+                <p className="mt-0.5 text-[0.95rem] text-ink-2">“{c.checkin!.said.join(" … ")}”</p>
+              )}
+            </div>
+          </li>
+        ))}
+        {checkins.length === 0 && (
+          <li className="border-t border-rule py-5 font-serif text-[1.15rem] text-ink-3 italic">No check-ins yet. Try “Daily check-in” on the call screen.</li>
+        )}
+      </ul>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <PrintLink />
+        {!hasSample && (
+          <button
+            type="button"
+            onClick={() => sampleWeek(Date.now(), record).forEach(saveCall)}
+            className="cursor-pointer text-[0.9rem] text-ink-2 underline underline-offset-2 hover:text-ink"
+          >
+            Add a sample week of check-ins (marked as sample)
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -660,6 +761,18 @@ function Summary({ log }: { log: CallLog }) {
     ) : (
       <>
         Reminded about <En text={m.spokenName} /> — said “later” twice. Marked missed, family notified.
+      </>
+    );
+  }
+  if (log.kind === "checkin" && log.checkin) {
+    const c = log.checkin;
+    if (c.symptoms.length === 0) return <>Asked how she was — feeling fine.</>;
+    return (
+      <>
+        Reported {c.symptoms.join(", ")}
+        {c.since && <> (<En text={c.since} />)</>}
+        {c.trend && <>, {c.trend === "same" ? "same as the day before" : `${c.trend} than the day before`}</>}.
+        {c.urgent ? " Family notified." : " Noted for the doctor."}
       </>
     );
   }

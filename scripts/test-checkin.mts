@@ -1,0 +1,26 @@
+// Daily check-in: what Orma asks, what it keeps, when the family is told. Run: npm run test:checkin
+import { runCheckinFlow } from "../src/lib/flows.ts";
+import { doctorNote, sampleWeek, checkinSymptoms } from "../src/lib/checkin.ts";
+import { extract } from "../src/lib/extract.ts";
+let bad = 0;
+const ok = (name: string, cond: boolean, detail = "") => { if (!cond) bad++; console.log(cond ? "✓" : "✗", name, cond ? "" : detail); };
+async function call(answers: string[]) {
+  const said: string[] = []; let i = 0;
+  const io: any = { mode: "demo", amplitude: () => 0, stop() {}, say: async (l: any) => { said.push(l.en); }, listen: async () => answers[i++] ?? "" };
+  return { c: await runCheckinFlow(io), said };
+}
+{ const { c, said } = await call(["I'm fine, thank you", "no, nothing"]); ok("fine: no follow-ups, no alert", c.fine && !c.urgent && said.length === 3, said.join(" | ")); }
+{ const { c, said } = await call(["I've been feeling a bit dizzy since yesterday", "a little worse"]); ok("dizzy: skips 'since when' (she said it), asks trend, notes for doctor", c.symptoms.join() === "dizziness" && c.trend === "worse" && !said.some((s) => /since when/i.test(s)) && said.some((s) => /doctor hears/.test(s)), JSON.stringify(c)); }
+{ const { c, said } = await call(["I have some chest pain", "since this morning", "worse"]); ok("chest pain: family told, 108 advised", c.urgent && said.some((s) => /108/.test(s)), JSON.stringify(c)); }
+{ const { c } = await call(["No pain, just tired", "for two days", "same"]); ok("'no pain' is not pain", c.symptoms.join() === "tiredness", JSON.stringify(c)); }
+{ const { c } = await call(["തലകറക്കം ഉണ്ട്", "ഇന്നലെ മുതൽ", "കൂടുതലാണ്"]); ok("Malayalam: dizziness, since, worse", c.symptoms.join() === "dizziness" && c.since === "ഇന്നലെ മുതൽ" && c.trend === "worse", JSON.stringify(c)); }
+{ const { c } = await call(["നെഞ്ചുവേദന ഉണ്ട്", "ഇന്ന് രാവിലെ", "കൂടുതലാണ്"]); ok("Malayalam chest pain is urgent", c.urgent, JSON.stringify(c)); }
+ok("'തലവേദന ഇല്ല' is not a headache", checkinSymptoms("തലവേദന ഇല്ല, ക്ഷീണം ഉണ്ട്").join() === "tiredness");
+const rec = extract("വെള്ള ഗുളിക രണ്ടു നേരം. പിങ്ക് ഗുളിക നിർത്തി.");
+const visit: any = { id: "v", kind: "visit", startedAt: Date.now() - 6 * 86400000, endedAt: 0, lines: [], record: rec, familyNotified: false, mode: "demo", endedEarly: false };
+const note = doctorNote([visit, ...sampleWeek(Date.now(), rec)]);
+ok("doctor note: repeated dizziness counted with dates", note.patterns.some((p) => /^Dizziness reported on 3 days/.test(p)), note.patterns.join(" / "));
+ok("doctor note: missed dose counted", note.missedDoses === 1);
+ok("doctor note: never names a cause", !note.patterns.some((p) => /because|caused|due to|side effect|diagnos/i.test(p)));
+console.log(bad ? `${bad} FAILED` : "All check-in checks pass.");
+if (bad) process.exit(1);

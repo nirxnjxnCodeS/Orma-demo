@@ -15,7 +15,8 @@ import type { CallKind, CallLog, Line } from "@/lib/history";
 import type { Question } from "@/lib/conversation";
 import type { Phase } from "@/lib/machine";
 import { emptyRecord, type VisitRecord } from "@/lib/types";
-import { runDoseFlow, runVisitFlow } from "@/lib/flows";
+import { runCheckinFlow, runDoseFlow, runVisitFlow } from "@/lib/flows";
+import type { CheckIn } from "@/lib/checkin";
 
 /** What the dashboard knew when it asked for the call. */
 export type CallContext = {
@@ -118,7 +119,10 @@ class PhoneSession {
       },
     };
     try {
-      if (this.ctx.kind === "dose") {
+      if (this.ctx.kind === "checkin") {
+        this.checkin = await runCheckinFlow(io, hooks);
+        this.familyNotified = this.checkin.urgent;
+      } else if (this.ctx.kind === "dose") {
         const out = await runDoseFlow(io, this.ctx.record, hooks);
         this.record = out.record;
         this.familyNotified = out.notified;
@@ -133,6 +137,8 @@ class PhoneSession {
     }
     this.finish();
   }
+
+  checkin: CheckIn | undefined;
 
   finish(early = false) {
     if (this.done) return;
@@ -181,6 +187,7 @@ class PhoneSession {
       familyNotified: this.familyNotified,
       mode: "phone",
       endedEarly: this.endedEarly,
+      checkin: this.checkin,
     };
   }
 
