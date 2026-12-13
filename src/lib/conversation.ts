@@ -35,7 +35,7 @@ import { isEnglishText, readAnswerEn, readFoodEn, saysNothingMoreEn, timesFromNu
 export const MAX_REASKS = 2;
 
 export type Question =
-  | { kind: "medicine"; medicineId: string; ml: string; en: string }
+  | { kind: "medicine"; medicineId: string; ml: string; en: string; stated?: boolean }
   | { kind: "food"; medicineId: string; ml: string; en: string }
   | { kind: "nextVisit"; ml: string; en: string };
 
@@ -147,6 +147,21 @@ export function questionFor(medicine: Medicine): Question {
     };
   }
 
+  // English: she already said how often ("white tablet twice a day"). Asking
+  // "how many times?" again sounds like Orma wasn't listening; check it instead.
+  if (medicine.frequency && isEnglishText(medicine.spokenName) && isEnglishText(medicine.frequency) && !medicine.ambiguity) {
+    const food = medicine.foodKind === "before" ? "before food" : medicine.foodKind === "after" ? "after food" : null;
+    const said = [doseEn(medicine.dose, medicine.spokenName), medicine.frequency, food].filter(Boolean).join(", ");
+    const title = (medicine.label ?? medicine.spokenName).replace(/^[a-z]/, (c) => c.toUpperCase());
+    return {
+      kind: "medicine",
+      medicineId: medicine.id,
+      ml: fill(STRINGS.confirm.howManyTimes.ml, { name: medicine.label ?? medicine.spokenName }),
+      en: `${title}, ${said}. Is that right?`,
+      stated: true,
+    };
+  }
+
   return {
     kind: "medicine",
     medicineId: medicine.id,
@@ -154,6 +169,21 @@ export function questionFor(medicine: Medicine): Question {
     en: fill(STRINGS.confirm.howManyTimes.en, { name }),
   };
 }
+
+/** English: "two" said about a tablet reads back as "two tablets", "half" as "half a tablet". */
+function doseEn(dose: string | null | undefined, name: string): string | null {
+  if (!dose) return null;
+  if (!isEnglishText(dose) || !isEnglishText(name)) return dose;
+  const head = /(syrup|drops|insulin|cream|ointment|spray|powder)/i.test(name) ? null : /capsule/i.test(name) ? "capsule" : "tablet";
+  if (!head) return dose;
+  if (/^(one|1|a)$/i.test(dose)) return `one ${head}`;
+  if (/^(half|1\/2)$/i.test(dose)) return `half a ${head}`;
+  if (/^(two|three|four|five|[2-9])$/i.test(dose)) return `${dose} ${head}s`;
+  return dose;
+}
+
+const YES = /^(yes|yeah|yep|yup|ya|right|correct|that's right|thats right|exactly|ok|okay|sure|true|haan|ha)\b/i;
+const NO = /^(no|nope|wrong|not right|incorrect|nah)\b/i;
 
 export const nextVisitQuestion: Question = {
   kind: "nextVisit",
@@ -307,6 +337,22 @@ export function applyAnswer(
   // name, in English, during any question about that tablet.
   const renamed = renameEn(record, question, answer);
   if (renamed) return { record: renamed, outcome: "confirmed" };
+
+  // "White tablet, twice a day. Is that right?" A plain yes settles it; a plain
+  // no clears how often, so Orma asks it openly next. Anything with a number in
+  // it is read as the answer itself.
+  if (question.kind === "medicine" && question.stated) {
+    const said = answer.trim().replace(/[.!]+$/, "");
+    const reading = readAnswer(said);
+    const carriesAnswer = reading.kind !== "unclear" || /\b(one|two|three|four|once|twice|thrice|\d)\b/i.test(said);
+    if (!carriesAnswer && YES.test(said) && !NO.test(said)) {
+      // The food she said was in the question too, so a yes settles it as well.
+      return { record: { ...record, medicines: record.medicines.map((m) => (m.id === question.medicineId ? { ...m, confirmation: "confirmed" as const, foodConfirmation: m.foodKind ? ("confirmed" as const) : m.foodConfirmation } : m)) }, outcome: "confirmed" };
+    }
+    if (!carriesAnswer && NO.test(said)) {
+      return { record: { ...record, medicines: record.medicines.map((m) => (m.id === question.medicineId ? { ...m, frequency: null, dose: null, food: null, foodKind: null, foodConfirmation: "unconfirmed" as const, confirmation: "unconfirmed" as const } : m)) }, outcome: "confirmed" };
+    }
+  }
 
   if (question.kind === "food") {
     const kind = readFood(answer);
@@ -469,7 +515,7 @@ export function recapLines(record: VisitRecord): Array<{ ml: string; en: string 
     }
     lines.push({
       ml: join([m.spokenName, m.dose, m.frequency, m.duration, food?.ml, status?.ml, unsure?.ml]),
-      en: join([m.spokenName, m.dose, m.frequency, m.duration, food?.en, status?.en.toLowerCase(), unsure?.en.toLowerCase()]),
+      en: join([m.spokenName, doseEn(m.dose, m.spokenName), m.frequency, m.duration, food?.en, status?.en.toLowerCase(), unsure?.en.toLowerCase()]),
     });
   }
 

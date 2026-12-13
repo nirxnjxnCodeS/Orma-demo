@@ -268,7 +268,7 @@ export function mentionsSymptom(text: string): boolean {
 
 /** "ഒന്നുകൂടി പറയാമോ?", "എന്താ? മനസ്സിലായില്ല", "repeat that": she wants the question again. */
 export function isRepeatRequest(text: string): boolean {
-  return /(ഒന്നുകൂടി|ഒന്നൂടെ|ഒന്നൂടി|മനസ്സിലായില്ല|മനസിലായില്ല|പിന്നെയും പറ|^എന്താ\??$|^എന്ത്\??$|repeat|say (that|it) again|pardon|come again|didn't (get|understand)|^what\??$)/i.test(
+  return /(ഒന്നുകൂടി|ഒന്നൂടെ|ഒന്നൂടി|മനസ്സിലായില്ല|മനസിലായില്ല|പിന്നെയും പറ|^എന്താ\??$|^എന്ത്\??$|repeat|say (that|it) again|pardon|come again|didn't (get|understand)|^what\??$|^sorry\?$|^(sorry|excuse me),? (what|come again)|^huh\??$|^again\??$|one more time|^what did you say)/i.test(
     text.trim().replace(/[.!]+$/, ""),
   );
 }

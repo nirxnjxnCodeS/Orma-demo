@@ -12,7 +12,8 @@
     "test:phrases": "tsx scripts/test-phrases.ts",
     "test:calls": "tsx scripts/test-calls.mts",
     "phone": "tsx server/phone-server.mjs",
-    "test:audit": "tsx scripts/test-audit.mts"
+    "test:audit": "tsx scripts/test-audit.mts",
+    "test:english": "tsx scripts/test-english.mts"
   },
   "dependencies": {
     "next": "^16.4.6",
